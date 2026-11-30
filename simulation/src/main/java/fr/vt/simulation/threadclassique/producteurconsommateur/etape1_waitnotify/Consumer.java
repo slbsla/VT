@@ -1,14 +1,6 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotify;
 
-/**
- * Thread consommateur de la démo wait/notify.
- *
- * But : vider le tampon plus lentement que le producteur, pour provoquer des attentes côté producteur.
- *
- * Entrée : le tampon partagé et le nombre d'éléments à consommer.
- *
- * Sortie : aucune directe : retire {@code count} valeurs, une toutes les 1000 ms.
- */
+
 class Consumer extends Thread {
 
     private final BoundedBuffer buffer;

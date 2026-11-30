@@ -1,14 +1,6 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotify;
 
-/**
- * Thread producteur de la démo wait/notify.
- *
- * But : remplir le tampon à un rythme régulier.
- *
- * Entrée : le tampon partagé et le nombre d'éléments à produire.
- *
- * Sortie : aucune directe : les valeurs 1 à {@code count} sont déposées dans le tampon, une toutes les 500 ms.
- */
+
 class Producer extends Thread {
 
     private final BoundedBuffer buffer;
