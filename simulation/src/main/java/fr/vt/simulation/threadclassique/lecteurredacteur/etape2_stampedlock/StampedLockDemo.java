@@ -25,7 +25,7 @@ import java.util.List;
  *
  * À observer : le solde final vaut toujours 1000 + 2 x 5 x 100 = 2000. Un lecteur ne voit jamais une valeur incohérente, même sans prendre de verrou la plupart du temps.
  *
- * Voir aussi : {@code lecteurredacteur.etape1_readwritelock} (verrou lecture/écriture classique).
+ * Voir aussi : {@code lecteurredacteur.etape1_readwritelock} (verrou lecture/écriture classique) et {@code lecteurredacteur.etape3_waitnotify} (verrou écrit à la main).
  *
  * Lancer : {@code mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.lecteurredacteur.etape2_stampedlock.StampedLockDemo}
  */
