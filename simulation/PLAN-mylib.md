@@ -3,7 +3,7 @@
 > **Mise à jour : le package `mylib` n'existe plus.** Ce plan sert encore pour la suite (`MyLocker` + `MyCondition`…, toujours reportés), mais ses chemins `mylib`, ses anciennes démos et `README-mylib.md` ne sont plus d'actualité.
 > - `MyAtomicPairInteger` est dans `structuresdonnees.etape5_atomicpair`, avec la démo `Demo`. Son API actuelle : `get`, `compareAndSet`, `incrementAndGet`, `addAndGet`.
 > - `MyConcurrentQueue` est dans `structuresdonnees.etape6_concurrentqueue`, sans démo (`MyQueueProducerConsumerDemo` a été supprimée).
-> - `MySemaphore` est **fait**, dans `synchroniseurs.etape6_mysemaphore`, avec la démo `MySemaphoreParkingDemo`. Il utilise `synchronized` + `wait/notify`, et non `MyLocker` + `MyCondition` comme prévu à l'étape 4 ci-dessous.
+> - `MySemaphore` est **fait**, dans `synchroniseurs.etape6_mysemaphore`, avec la démo `Main` (version écrite par l'auteur). Il utilise `synchronized` + `wait/notify`, et non `MyLocker` + `MyCondition` comme prévu à l'étape 4 ci-dessous.
 > - `MyReadWriteLock` est **fait**, dans `lecteurredacteur.etape3_waitnotify`, avec la démo `WaitNotifyReadWriteLockDemo`.
 > - Les fiches sont dans `README-structures-de-donnees.md` (parties 5 et 6), `README-synchroniseurs.md` (partie 6) et `README-lecteur-redacteur.md` (partie 3).
 > - L'emplacement des classes suivantes reste à choisir.

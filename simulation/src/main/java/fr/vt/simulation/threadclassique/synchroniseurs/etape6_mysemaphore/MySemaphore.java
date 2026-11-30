@@ -1,34 +1,32 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape6_mysemaphore;
 
-/** Sémaphore maison : un compteur de permis protégé par un verrou privé. */
-class MySemaphore {
 
-    private final Object lock = new Object();
+public class MySemaphore {
 
+    private final Object locking = new Object();
     private int permits;
 
-    MySemaphore(int permits) {
-        if (permits < 0) {
-            throw new IllegalArgumentException("nombre de permis invalide : " + permits);
-        }
+    public MySemaphore(int permits) {
+        if (permits < 0)
+            throw new IllegalArgumentException("could not create parking");
         this.permits = permits;
     }
 
-    void acquire() throws InterruptedException {
-        synchronized (lock) {
-            // while : au réveil, un autre thread a pu prendre le permis avant nous
+    public void acquire() throws InterruptedException {
+        synchronized (locking) {
             while (permits == 0) {
-                lock.wait();
+                locking.wait();
             }
             permits--;
+            // pas de notify : aucune place ne s'est libérée
         }
     }
 
-    void release() {
-        synchronized (lock) {
+    public void release() {
+        synchronized (locking) {
             permits++;
-            // notify suffit : un seul permis rendu, et tous les threads attendent la même chose
-            lock.notify();
+            // un permis rendu = un seul thread à réveiller
+            locking.notify();
         }
     }
 }

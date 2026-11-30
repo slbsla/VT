@@ -12,7 +12,7 @@ Ces outils **coordonnent des threads entre eux** : exclusion mutuelle, limitatio
 | 3 | `etape3_countdownlatch` | `CountDownLatchDemo` | Comment attendre que N événements soient terminés ? |
 | 4 | `etape4_cyclicbarrier` | `CyclicBarrierDemo` | Comment faire attendre N threads les uns les autres ? |
 | 5 | `etape5_exchanger` | `ExchangerDemo` | Comment deux threads s'échangent-ils une donnée ? |
-| 6 | `etape6_mysemaphore` | `MySemaphoreParkingDemo` | Comment écrire soi-même un sémaphore ? |
+| 6 | `etape6_mysemaphore` | `Main` | Comment écrire soi-même un sémaphore ? |
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -267,22 +267,25 @@ Un `Exchanger<V>` est un **point de rendez-vous pour exactement deux threads** :
 
 ---
 
-## 6. `MySemaphoreParkingDemo` : un sémaphore écrit à la main
+## 6. `Main` : un sémaphore écrit à la main (`MySemaphore`)
 
 ### Notion
-`MySemaphore` est un **compteur de permis** protégé par un verrou privé, sans `java.util.concurrent`. S'il n'y a plus de permis, `acquire()` attend avec `wait()`. `release()` rend un permis et réveille un thread avec `notify()`. La classe n'a que ces deux méthodes, pour rester facile à réécrire en entretien.
+`MySemaphore` est un **compteur de permis** protégé par un verrou privé (`locking`), sans `java.util.concurrent`. S'il n'y a plus de permis, `acquire()` attend avec `wait()`. `release()` rend un permis et réveille un thread avec `notify()`. La classe n'a que ces deux méthodes, pour rester facile à réécrire en entretien. Le constructeur refuse un nombre de permis négatif, mais accepte **0** (voir les astuces).
 
 ```java
-void acquire() throws InterruptedException {
-    synchronized (lock) {
-        while (permits == 0) lock.wait();
-        permits--;
+public void acquire() throws InterruptedException {
+    synchronized (locking) {
+        while (permits == 0) {
+            locking.wait();
+        }
+        permits--; // pas de notify : aucune place ne s'est libérée
     }
 }
-void release() {
-    synchronized (lock) {
+
+public void release() {
+    synchronized (locking) {
         permits++;
-        lock.notify();
+        locking.notify(); // un permis rendu = un seul thread à réveiller
     }
 }
 ```
@@ -290,8 +293,8 @@ void release() {
 ### Déroulement
 1. Un parking de **3 places** (3 permis) et **10 voitures** (threads).
 2. Chaque voiture affiche « attend une place », puis appelle `acquire()`.
-3. Elle entre, reste garée **500 ms**, affiche « quitte le parking », puis appelle `release()` dans un `finally`.
-4. Les autres voitures attendent qu'une place se libère : jamais plus de 3 voitures garées en même temps.
+3. Elle entre, reste garée **2 secondes**, affiche « quitte le parking », puis appelle `release()` dans un `finally`.
+4. Les autres voitures attendent qu'une place se libère : jamais plus de 3 voitures garées en même temps. Le programme dure environ 8 secondes (4 vagues de 2 s).
 
 La démo se lit à l'écran, **sans vérification automatique**. Si on retire `notify()`, des voitures restent en attente et le programme ne s'arrête pas (`Ctrl+C` pour l'arrêter).
 
@@ -303,6 +306,11 @@ La démo se lit à l'écran, **sans vérification automatique**. Si on retire `n
 Un nouveau thread peut prendre le permis avant le thread réveillé. Ce n'est pas un problème : grâce au `while`, celui-ci se remet en attente, et le prochain `release()` réveillera un thread en attente.
 
 Si une méthode rendait **plusieurs** permis à la fois (`release(n)`) ou si des threads demandaient des nombres de permis différents, un seul `notify()` ne suffirait plus : utiliser `notifyAll()`.
+
+### Pourquoi `release()` ne doit jamais attendre
+- Une file bloquante attend dans **deux** cas : pleine ou vide. Dans un sémaphore, seul `acquire()` peut attendre.
+- Le piège est de stocker les places prises dans une liste et d'attendre dans `release()` quand elle est vide : un `release()` sans `acquire()` resterait bloqué, et le sémaphore ne pourrait plus servir de signal.
+- Un compteur de places **libres** suffit : `release()` fait `permits++` sans condition.
 
 ### Avantages
 - Court : c'est un exercice d'entretien classique.

@@ -64,14 +64,14 @@ Fiche détaillée : [`README-synchroniseurs.md`](README-synchroniseurs.md)
 | 3 | `etape3_countdownlatch` | `CountDownLatchDemo` | « Attends que N événements soient faits » : sens unique, **usage unique**. |
 | 4 | `etape4_cyclicbarrier` | `CyclicBarrierDemo` | « Attendons-nous tous, puis repartons » : **réutilisable**, avec une action de barrière. |
 | 5 | `etape5_exchanger` | `ExchangerDemo` | Deux threads **s'échangent** une donnée à un point de rendez-vous. |
-| 6 | `etape6_mysemaphore` | `MySemaphoreParkingDemo` | `MySemaphore` : sémaphore maison, compteur de permis sous un verrou privé, `while (permits == 0) wait()` + `notify()`. |
+| 6 | `etape6_mysemaphore` | `Main` | `MySemaphore` : sémaphore maison, compteur de permis sous un verrou privé, `while (permits == 0) wait()` + `notify()`. |
 
 **À retenir**
 - `counter++` n'est **pas atomique** : sans protection, des mises à jour sont perdues, et c'est probabiliste (un test qui passe ne prouve rien).
 - `synchronized` : sûr et simple, mais bloquant, sans timeout. Verrou court, sur un objet **privé**.
 - `Semaphore.release()` toujours dans un **`finally`** ; il n'a pas de propriétaire.
 - `CountDownLatch` : un seul usage ; `countDown()` dans un `finally`. `CyclicBarrier` : réutilisable, mais un thread qui échoue **casse** la barrière.
-- Sémaphore maison : `notify()` suffit, car tous les threads attendent la même chose et chaque `release()` rend un seul permis.
+- Sémaphore maison : `notify()` suffit, car tous les threads attendent la même chose et chaque `release()` rend un seul permis. Seul `acquire()` peut attendre, jamais `release()`.
 
 ---
 
