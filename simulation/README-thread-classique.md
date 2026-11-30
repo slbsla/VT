@@ -43,7 +43,7 @@ Les démos utilisent **SLF4J + Logback** (format dans `src/main/resources/logbac
 | 2 | **Deadlock** | Le revers des verrous : dès qu'un thread en prend **plusieurs**, il risque l'interblocage. On le provoque, on le détecte, puis on le corrige (ordre global, `tryLock`). |
 | 3 | **Structures de données** | Suite directe de la race condition : `AtomicInteger` la corrige sans verrou, puis le CAS sur un objet, puis `ConcurrentHashMap`. Enfin, on réécrit soi-même un entier atomique et une file bloquante (l'étape 6 utilise `wait/notifyAll`, détaillé dans la partie 5). |
 | 4 | **Pools et futures** | Après avoir compris la coordination, on cesse de créer des threads à la main : on les confie à un pool. |
-| 5 | **Producteur / consommateur** | Premier schéma classique, d'abord à la main (`wait/notify`), puis avec une `BlockingQueue`, enfin avec une file maison que l'on peut fermer (`close()`). |
+| 5 | **Producteur / consommateur** | Premier schéma classique, d'abord à la main (`wait/notify`), puis avec une `BlockingQueue`, enfin avec une file bloquante maison, simple à réécrire en entretien. |
 | 6 | **Lecteurs / rédacteurs** | Schéma où les lectures dominent : verrous de lecture et d'écriture, puis lecture optimiste, enfin un verrou écrit à la main. |
 
 Pas encore couverts par une démo : tous les sujets **virtual threads**.
@@ -153,13 +153,14 @@ Fiche détaillée : [`README-producteur-consommateur.md`](README-producteur-cons
 |---|---|---|---|
 | 1 | `etape1_waitnotify` | `WaitNotifyProducerConsumerDemo` | Tampon borné écrit à la main : `synchronized`, `wait()`, `notifyAll()`. |
 | 2 | `etape2_blockingqueue` | `BlockingQueueProducerConsumerDemo` | `BlockingQueue` : `put()` bloque si pleine, `take()` si vide ; fin avec une *poison pill*. |
-| 3 | `etape3_mycustom_queue` | `CustomQueueProducerConsumerDemo` | File maison `MyBlockingQueue` (`synchronized`, `wait()`, `notifyAll()`) : fin avec `close()`, sans poison pill. |
+| 3 | `etape3_mycustom_queue` | `Main` | File bloquante maison `MyBlockingFifo` (verrou privé, `wait()`, `notifyAll()`) : version simple, sans signal de fin. |
 
 **À retenir**
 - `wait()` **relâche le verrou** ; toujours dans un **`while`** (réveils intempestifs, condition redevenue fausse) ; `notifyAll()` plutôt que `notify()`.
 - File **bornée** = contre-pression automatique.
 - Une poison pill **par consommateur**. En vrai code, préférer la `BlockingQueue` au `wait/notify` écrit à la main.
-- File maison : `close()` + `notifyAll()` réveille tous les threads en attente ; `take()` renvoie `null` seulement si la file est **fermée et vide**. Fermer après la fin de **tous** les producteurs.
+- File maison : verrou privé et `final`, `notifyAll()` après chaque ajout ou retrait. Sans signal de fin, il faut autant de retraits que d'ajouts.
+- Après une `InterruptedException` dans une boucle : `interrupt()` **puis `return`**, sinon le thread continue.
 
 ---
 
@@ -344,7 +345,7 @@ Questions fréquentes, regroupées par thème, avec une réponse type. Les renvo
     Moins de code, moins de bugs (pas de `while`/`notifyAll` à gérer), **contre-pression** native avec une file bornée, timeouts (`offer`, `poll`) et arrêt propre. `put()` bloque si la file est pleine, `take()` si elle est vide. (`BlockingQueueProducerConsumerDemo`)
 
 40. **Comment arrête-t-on proprement un consommateur ?**
-    Avec une **poison pill** (valeur spéciale envoyée dans la file, une **par consommateur**), par interruption du thread, ou avec un `poll(délai)` combiné à un indicateur `volatile`. Une file maison peut aussi proposer `close()` : un seul appel suffit pour tous les consommateurs (`CustomQueueProducerConsumerDemo`), mais les `BlockingQueue` du JDK n'en ont pas. Si le producteur plante avant d'envoyer la pill, le consommateur reste bloqué : prévoir un timeout.
+    Avec une **poison pill** (valeur spéciale envoyée dans la file, une **par consommateur**), par interruption du thread, ou avec un `poll(délai)` combiné à un indicateur `volatile`. Une file maison peut aussi proposer `close()` : un seul appel suffit pour tous les consommateurs, mais les `BlockingQueue` du JDK n'en ont pas. Si le producteur plante avant d'envoyer la pill, le consommateur reste bloqué : prévoir un timeout.
 
 41. **Qu'est-ce que la contre-pression ?**
     Le mécanisme qui **freine** le producteur quand le consommateur ne suit pas. Avec une file **bornée**, `put()` bloque quand elle est pleine, ce qui évite d'accumuler les éléments en mémoire.

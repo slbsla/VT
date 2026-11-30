@@ -8,7 +8,7 @@ Le problème est le même dans les trois démos : un **producteur** dépose des 
 |---|---|---|---|
 | 1 | `etape1_waitnotify` | `WaitNotifyProducerConsumerDemo` | Tampon borné écrit à la main : `synchronized`, `wait()`, `notifyAll()` |
 | 2 | `etape2_blockingqueue` | `BlockingQueueProducerConsumerDemo` | `BlockingQueue` : la file gère seule l'attente, et une *poison pill* signale la fin |
-| 3 | `etape3_mycustom_queue` | `CustomQueueProducerConsumerDemo` | File générique écrite à la main (`MyBlockingQueue`) : `close()` signale la fin, sans poison pill |
+| 3 | `etape3_mycustom_queue` | `Main` | File bloquante générique écrite à la main (`MyBlockingFifo`), version simple pour l'entretien |
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -16,7 +16,7 @@ Lancer une démo (depuis `simulation/`) :
 mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.producteurconsommateur.<package>.<Demo>
 ```
 
-Ordre d'apprentissage : **1, 2, 3**. On écrit d'abord le mécanisme à la main pour comprendre ce que fait la file bloquante, puis on utilise la solution standard. Enfin, on écrit sa propre file réutilisable, en y ajoutant un arrêt propre (`close()`).
+Ordre d'apprentissage : **1, 2, 3**. On écrit d'abord le mécanisme à la main pour comprendre ce que fait la file bloquante, puis on utilise la solution standard. Enfin, on écrit sa propre file bloquante, générique et réutilisable.
 
 Chaque fiche suit le même plan : notion, déroulement, avantages, limites, astuces, bonnes pratiques, à retenir.
 
@@ -117,56 +117,64 @@ Ici une `ArrayBlockingQueue` de capacité 5. Plus aucun `wait` ni `notify` dans 
 
 ---
 
-## 3. `CustomQueueProducerConsumerDemo` : une file maison que l'on peut fermer
+## 3. `Main` : une file bloquante maison
 
 ### Notion
-`MyBlockingQueue<T>` est une file bornée générique. Elle gère seule la synchronisation avec un **verrou privé**, `wait()` et `notifyAll()`, sans `java.util.concurrent`. Les producteurs et les consommateurs n'ont aucun code de synchronisation à écrire :
-- `put(x)` attend si la file est pleine, et lève `IllegalStateException` si elle est **fermée** ;
-- `take()` attend si la file est vide, et renvoie `null` si elle est **fermée et vide** ;
-- `close()` interdit les ajouts, conserve les éléments présents et réveille tous les threads en attente.
+`MyBlockingFifo<T>` est une file bornée générique (FIFO : premier entré, premier sorti). Elle gère seule la synchronisation avec un **verrou privé** (`locking`), `wait()` et `notifyAll()`, sans `java.util.concurrent`. Les producteurs et les consommateurs n'ont aucun code de synchronisation à écrire :
+- `addElement(x)` attend si la file est **pleine** ;
+- `removeElement()` attend si la file est **vide**, puis renvoie l'élément le plus ancien.
 
-Par rapport à l'étape 1 et à `MyConcurrentQueue` (`structuresdonnees.etape6_concurrentqueue`), la nouveauté est `close()`. Elle ajoute la fermeture aux conditions d'attente : `while (!closed && pleine)` et `while (!closed && vide)`.
+C'est une version simple, facile à réécrire en entretien : pas de `close()` ni de poison pill. Par rapport à l'étape 1, la file est **générique** et son verrou est un **objet privé**.
 
 ### Déroulement
-1. **Flux complet** : 2 producteurs (1 à 10 et 11 à 20, une valeur toutes les **100 ms**), 2 consommateurs (**300 ms** par valeur), capacité **5**. `main` attend les producteurs, appelle `close()` **une seule fois**, puis attend les consommateurs. Ils traitent les éléments restants avant de s'arrêter. La démo vérifie que les 20 valeurs sont reçues exactement une fois.
-2. **Consommateurs en attente** : 2 threads attendent dans `take()` sur une file vide. Après `close()`, les deux reçoivent `null` et se terminent.
-3. **Producteur en attente** : un thread attend dans `put()` sur une file pleine. Après `close()`, il reçoit `IllegalStateException`. L'élément présent reste lisible, le `take()` suivant renvoie `null`, et un nouveau `put()` est refusé.
+1. `main` crée une file de capacité **5**, puis démarre `MyConsumer` et `MyProducer`.
+2. `MyProducer` ajoute **10** éléments (un toutes les **500 ms**).
+3. `MyConsumer` en retire **10** (un toutes les **1 000 ms**). Si la file est vide, il attend dans `removeElement()`.
+4. Le consommateur est deux fois plus lent : les éléments s'accumulent. Si la file était pleine, `addElement()` ferait attendre le producteur (contre-pression).
+5. `main` attend les deux threads avec `join()`. Le programme se termine, car le nombre d'ajouts est **égal** au nombre de retraits.
 
-Chaque test affiche `OK` ou `ÉCHEC`.
+Une ligne « removed » peut s'afficher **avant** la ligne « added » du même élément : les logs se font après la libération du verrou. L'élément a bien été ajouté avant d'être retiré.
 
-### Pourquoi `notifyAll()` dans `close()`
-Tous les threads en attente doivent voir la fermeture. Avec `notify()`, un seul serait réveillé. S'il s'arrête sans notifier les autres, ceux-ci peuvent attendre indéfiniment.
+### Pourquoi `return` après `interrupt()`
+Quand `wait()` ou `sleep()` lance une `InterruptedException`, l'indicateur d'interruption repasse à `false`.
 
-### Pourquoi `take()` teste « vide » après la boucle
-On sort de la boucle si la file est fermée **ou** si elle contient un élément. Renvoyer `null` dès que `closed` vaut `true` **perdrait les éléments restants**. Il faut renvoyer `null` seulement si la file est vide ; à cet endroit, elle est forcément fermée.
+| Code dans le `catch` (dans la boucle) | Indicateur | Le thread s'arrête ? |
+|---|---|---|
+| Rien | `false` : l'information est perdue | Non |
+| `interrupt()` seul | `true` | **Non** : la boucle continue, et le `sleep()` suivant lance aussitôt une exception (plus de pause) |
+| `interrupt()` puis `return` | `true` | **Oui** |
+
+Autre solution : mettre toute la boucle **dans** le `try`. Ne jamais appeler `start()` dans le `catch` : un thread ne démarre qu'une fois (sinon `IllegalThreadStateException`).
+
+### Pourquoi un seul verrou
+`locking.wait()` libère **seulement** `locking`. Si les deux méthodes étaient aussi `synchronized`, un thread en attente garderait le verrou de `this`. Aucun autre thread ne pourrait entrer pour le réveiller : **deadlock** (*nested monitor lockout*).
 
 ### Avantages
-- Synchronisation regroupée dans **une seule classe**, réutilisable avec n'importe quel type.
-- **Un seul `close()`**, quel que soit le nombre de consommateurs, et aucune valeur réservée parmi les données.
-- `close()` débloque aussi les producteurs en attente.
+- Code court : une seule classe regroupe la synchronisation et fonctionne avec n'importe quel type.
 - Le verrou privé empêche un code extérieur de bloquer la file ou de perturber ses notifications.
+- La file elle-même accepte plusieurs producteurs et plusieurs consommateurs.
 
 ### Limites
-- **Pas de timeout** : `put()` et `take()` peuvent attendre indéfiniment si personne n'agit ni ne ferme la file.
-- **Réveils inutiles** : producteurs et consommateurs attendent sur le même moniteur, donc `notifyAll()` réveille aussi des threads qui ne peuvent pas avancer.
-- **Fermer trop tôt** fait échouer les `put()` des producteurs encore actifs ; l'élément refusé n'est pas ajouté.
-- **Oublier `close()`** laisse les consommateurs en attente indéfiniment.
-- FIFO dans la file ne veut pas dire ordre de **traitement** global : avec plusieurs consommateurs, il peut varier.
+- **Pas de signal de fin** : si un consommateur veut retirer plus d'éléments qu'il n'en arrive (par exemple 12 retraits pour 10 ajouts), il attend indéfiniment. Si seul le producteur est interrompu, le consommateur peut aussi rester bloqué.
+- **Pas de timeout** : `addElement()` et `removeElement()` peuvent attendre indéfiniment.
+- **Réveils inutiles** : producteurs et consommateurs attendent sur le même verrou, donc `notifyAll()` réveille aussi des threads qui ne peuvent pas avancer.
+- Avec plusieurs consommateurs, l'ordre de **traitement** peut varier, même si la file est FIFO.
 
 ### Astuces
-- Écrire `Integer value = queue.take()` et non `int value` : l'unboxing de `null` lève une `NullPointerException`.
-- `put(null)` est refusé : `null` signifie donc toujours « fermée et vide ».
-- `closed` n'a pas besoin d'être `volatile` : il est toujours lu et écrit sous le même verrou.
-- `join(délai)` ne dit pas si le thread est terminé : vérifier ensuite `isAlive()`.
+- `locking` est `final` : tous les threads doivent utiliser **le même** verrou.
+- Écrire `MyBlockingFifo<String>`, et non `MyBlockingFifo` seul : le compilateur vérifie alors le type des éléments.
+- `addElement(null)` lance une `NullPointerException`, car `ArrayDeque` refuse `null`.
+- **Pour aller plus loin, ajouter `close()`** : un champ `closed`, lu et modifié sous le même verrou (donc sans `volatile`), vérifié dans les deux `while`. `close()` met `closed` à `true`, puis appelle `notifyAll()`. Une fois la file fermée, l'ajout est refusé ; le retrait renvoie `null` seulement si elle est **fermée et vide**. On la ferme après la fin de **tous** les producteurs.
 
 ### Bonnes pratiques
-- Fermer la file **une fois tous les producteurs terminés** : `join()` des producteurs, `close()`, puis `join()` des consommateurs. Un producteur ne doit pas fermer une file partagée avec d'autres.
-- En vrai code, prévoir la fermeture même en cas d'erreur (par exemple dans un `finally`), une fois les producteurs arrêtés.
-- Garder les traitements, les affichages et les `sleep` **hors du verrou**.
-- En production, préférer une `BlockingQueue` du JDK. Elle n'a **pas de `close()`** : prévoir l'arrêt (poison pill, interruption ou timeout).
+- Toujours appeler `wait()` dans un `while`, et `wait()` / `notifyAll()` sur l'objet verrouillé.
+- Garder les traitements, les logs et les `sleep` **hors du verrou**.
+- Après une `InterruptedException`, remettre l'indicateur à `true` **et** sortir de la boucle.
+- Si le nombre d'éléments n'est pas connu, prévoir un signal de fin.
+- En production, préférer une `BlockingQueue` du JDK.
 
 ### À retenir
-> `close()` = `closed = true` + **`notifyAll()`**. La fermeture fait partie des conditions du `while`. `take()` renvoie `null` seulement si la file est **fermée et vide** : aucun élément accepté n'est perdu à la fermeture. On ferme **après** la fin de tous les producteurs.
+> Un **verrou privé**, deux `while` + `wait()` (pleine / vide) et `notifyAll()` après chaque changement. `interrupt()` garde l'information, **`return` arrête le thread**. Sans signal de fin, il faut autant de retraits que d'ajouts.
 
 ---
 
@@ -174,11 +182,11 @@ On sort de la boucle si la file est fermée **ou** si elle contient un élément
 
 | | `wait` / `notifyAll` (étape 1) | `BlockingQueue` (étape 2) | File maison (étape 3) |
 |---|---|---|---|
-| Code à écrire | tampon, verrou, conditions, boucle `while` | quelques lignes : `put` / `take` | une classe réutilisable, puis `put` / `take` / `close` |
+| Code à écrire | tampon, verrou, conditions, boucle `while` | quelques lignes : `put` / `take` | une classe réutilisable, puis `addElement` / `removeElement` |
 | Risque de bug | élevé (`if` au lieu de `while`, `notify`, oubli de notification) | faible | élevé dans la file, faible pour ceux qui l'utilisent |
 | Contre-pression | à coder (taille max du tampon) | native (file bornée) | codée dans la file (capacité) |
 | Timeout | difficile | `offer(délai)`, `poll(délai)` | non prévu |
-| Arrêt propre | à coder | poison pill ou interruption | `close()`, une seule fois |
+| Arrêt propre | à coder | poison pill ou interruption | non prévu (nombre d'éléments connu, ou `close()` à ajouter) |
 | Quand l'utiliser | pour comprendre, ou cas très particulier | dans presque tous les cas | pour comprendre et s'entraîner aux entretiens |
 
 ## Questions d'entretien fréquentes

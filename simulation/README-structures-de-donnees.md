@@ -259,7 +259,7 @@ Une file bloquante **bornée**, comme `ArrayBlockingQueue` : `put()` attend tant
 
 API : `MyConcurrentQueue(int capacity)`, `put(T)`, `T take()`, `int size()` et `int capacity()`. `null` est refusé, comme dans toute `BlockingQueue`.
 
-Cette étape contient **seulement la classe**, sans démo. Pour voir une file maison avec des producteurs et des consommateurs, lancer `CustomQueueProducerConsumerDemo` (`producteurconsommateur.etape3_mycustom_queue`). Cette démo utilise une **autre** classe, `MyBlockingQueue` : elle ne teste donc pas `MyConcurrentQueue`.
+Cette étape contient **seulement la classe**, sans démo. Pour voir une file maison avec des producteurs et des consommateurs, lancer `Main` (`producteurconsommateur.etape3_mycustom_queue`). Cette démo utilise une **autre** classe, `MyBlockingFifo` : elle ne teste donc pas `MyConcurrentQueue`.
 
 ### Déroulement
 Les éléments sont dans un **tableau circulaire** : `head` = prochain élément à lire, `tail` = prochaine case libre, `count` = nombre d'éléments. Après la dernière case, on repart à 0 (`(i + 1) % capacité`). Tout cet état est protégé par **un seul moniteur**, un objet `lock` privé.
@@ -289,7 +289,7 @@ public T take() throws InterruptedException {
 
 ### Limites
 - **Réveils inutiles** : producteurs et consommateurs attendent sur le même moniteur. `ArrayBlockingQueue` utilise un `ReentrantLock` et deux `Condition` (`notFull`, `notEmpty`) pour ne réveiller que le bon camp avec `signal()`.
-- Pas de timeout ni de `close()` (pour `close()`, voir `MyBlockingQueue`).
+- Pas de timeout ni de `close()`.
 - `size()` peut être dépassée dès le retour : `if (size() < capacité) put(e)` ne garantit pas que `put()` n'attendra pas (check-then-act).
 
 ### Astuces
@@ -335,4 +335,4 @@ public T take() throws InterruptedException {
 11. **Pourquoi `volatile int` + `value += 2` ne suffit-il pas ? Et deux `incrementAndGet()` à la suite ?** `volatile` garantit la visibilité, pas l'atomicité de « lire, calculer, écrire ». Deux opérations atomiques à la suite ne forment pas une opération atomique. Il faut passer d'un état valide à un autre en **une seule** opération atomique (bloc `synchronized` ou CAS). (`MyAtomicPairInteger`)
 12. **Comment `AtomicInteger.incrementAndGet()` est-il codé ?** En Java, un champ `volatile int` et un ajout atomique via `Unsafe`, dont le principe est une boucle CAS (lire, calculer, comparer et écrire, recommencer si raté). Sur x86, la JVM peut le remplacer par une seule instruction (`lock xadd`).
 13. **Codez une file bloquante bornée.** Tableau circulaire + `synchronized` + `while (pleine) wait()` / `while (vide) wait()` + `notifyAll()`. Questions qui suivent : pourquoi `while` ? pourquoi `notifyAll` ? comment faire mieux ? Réponse à la dernière : `ReentrantLock` + deux `Condition`, pour ne réveiller que le bon camp. (`MyConcurrentQueue`)
-14. **Comment arrêter proprement plusieurs consommateurs ?** Avec une `BlockingQueue` classique : une poison pill par consommateur, envoyée après la fin de tous les producteurs. Avec une seule, un consommateur s'arrête et les autres attendent dans `take()` pour toujours. Autre solution : une file avec `close()` (`MyBlockingQueue`).
+14. **Comment arrêter proprement plusieurs consommateurs ?** Avec une `BlockingQueue` classique : une poison pill par consommateur, envoyée après la fin de tous les producteurs. Avec une seule, un consommateur s'arrête et les autres attendent dans `take()` pour toujours. Autre solution : une file maison avec `close()`, qui réveille tous les threads en attente.
