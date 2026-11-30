@@ -1,4 +1,4 @@
-package fr.vt.simulation.threadclassique.mylib;
+package fr.vt.simulation.threadclassique.structuresdonnees.etape5_atomicpair;
 
 
 public class MyAtomicPairInteger {

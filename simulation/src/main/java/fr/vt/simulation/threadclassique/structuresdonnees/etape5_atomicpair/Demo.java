@@ -1,6 +1,4 @@
-package fr.vt.simulation.threadclassique.mylib.etape1_atomicpair;
-
-import fr.vt.simulation.threadclassique.mylib.MyAtomicPairInteger;
+package fr.vt.simulation.threadclassique.structuresdonnees.etape5_atomicpair;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
