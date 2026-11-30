@@ -1,4 +1,4 @@
-package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_filemaison;
+package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_mycustom_queue;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

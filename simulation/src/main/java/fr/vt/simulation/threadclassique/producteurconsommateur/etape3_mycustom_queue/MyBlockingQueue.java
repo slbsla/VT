@@ -1,4 +1,4 @@
-package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_filemaison;
+package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_mycustom_queue;
 
 import java.util.ArrayDeque;
 import java.util.Objects;

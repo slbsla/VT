@@ -153,7 +153,7 @@ Fiche détaillée : [`README-producteur-consommateur.md`](README-producteur-cons
 |---|---|---|---|
 | 1 | `etape1_waitnotify` | `WaitNotifyProducerConsumerDemo` | Tampon borné écrit à la main : `synchronized`, `wait()`, `notifyAll()`. |
 | 2 | `etape2_blockingqueue` | `BlockingQueueProducerConsumerDemo` | `BlockingQueue` : `put()` bloque si pleine, `take()` si vide ; fin avec une *poison pill*. |
-| 3 | `etape3_filemaison` | `CustomQueueProducerConsumerDemo` | File maison `MyBlockingQueue` (`synchronized`, `wait()`, `notifyAll()`) : fin avec `close()`, sans poison pill. |
+| 3 | `etape3_mycustom_queue` | `CustomQueueProducerConsumerDemo` | File maison `MyBlockingQueue` (`synchronized`, `wait()`, `notifyAll()`) : fin avec `close()`, sans poison pill. |
 
 **À retenir**
 - `wait()` **relâche le verrou** ; toujours dans un **`while`** (réveils intempestifs, condition redevenue fausse) ; `notifyAll()` plutôt que `notify()`.

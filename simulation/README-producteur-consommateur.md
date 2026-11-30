@@ -1,6 +1,6 @@
 # Producteur / consommateur : fiches de révision
 
-Package racine : `fr.vt.simulation.threadclassique.producteurconsommateur` (sous-packages `etape1_waitnotify`, `etape2_blockingqueue` et `etape3_filemaison`).
+Package racine : `fr.vt.simulation.threadclassique.producteurconsommateur` (sous-packages `etape1_waitnotify`, `etape2_blockingqueue` et `etape3_mycustom_queue`).
 
 Le problème est le même dans les trois démos : un **producteur** dépose des éléments dans un tampon partagé, un **consommateur** les retire, à des vitesses différentes. Il faut que le producteur attende quand le tampon est plein, que le consommateur attende quand il est vide, et qu'aucun élément ne soit perdu ni lu deux fois.
 
@@ -8,7 +8,7 @@ Le problème est le même dans les trois démos : un **producteur** dépose des 
 |---|---|---|---|
 | 1 | `etape1_waitnotify` | `WaitNotifyProducerConsumerDemo` | Tampon borné écrit à la main : `synchronized`, `wait()`, `notifyAll()` |
 | 2 | `etape2_blockingqueue` | `BlockingQueueProducerConsumerDemo` | `BlockingQueue` : la file gère seule l'attente, et une *poison pill* signale la fin |
-| 3 | `etape3_filemaison` | `CustomQueueProducerConsumerDemo` | File générique écrite à la main (`MyBlockingQueue`) : `close()` signale la fin, sans poison pill |
+| 3 | `etape3_mycustom_queue` | `CustomQueueProducerConsumerDemo` | File générique écrite à la main (`MyBlockingQueue`) : `close()` signale la fin, sans poison pill |
 
 Lancer une démo (depuis `simulation/`) :
 

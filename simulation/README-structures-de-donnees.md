@@ -259,7 +259,7 @@ Une file bloquante **bornée**, comme `ArrayBlockingQueue` : `put()` attend tant
 
 API : `MyConcurrentQueue(int capacity)`, `put(T)`, `T take()`, `int size()` et `int capacity()`. `null` est refusé, comme dans toute `BlockingQueue`.
 
-Cette étape contient **seulement la classe**, sans démo. Pour voir une file maison avec des producteurs et des consommateurs, lancer `CustomQueueProducerConsumerDemo` (`producteurconsommateur.etape3_filemaison`). Cette démo utilise une **autre** classe, `MyBlockingQueue` : elle ne teste donc pas `MyConcurrentQueue`.
+Cette étape contient **seulement la classe**, sans démo. Pour voir une file maison avec des producteurs et des consommateurs, lancer `CustomQueueProducerConsumerDemo` (`producteurconsommateur.etape3_mycustom_queue`). Cette démo utilise une **autre** classe, `MyBlockingQueue` : elle ne teste donc pas `MyConcurrentQueue`.
 
 ### Déroulement
 Les éléments sont dans un **tableau circulaire** : `head` = prochain élément à lire, `tail` = prochaine case libre, `count` = nombre d'éléments. Après la dernière case, on repart à 0 (`(i + 1) % capacité`). Tout cet état est protégé par **un seul moniteur**, un objet `lock` privé.
