@@ -41,7 +41,7 @@ Les démos utilisent **SLF4J + Logback** (format dans `src/main/resources/logbac
 |---|---|---|
 | 1 | **Synchronisation** : étape 0 (race), puis étapes 1 à 6 | On commence par le **problème** (la race condition), puis les outils qui coordonnent les threads. Enfin, on réécrit un sémaphore (l'étape 6 utilise `wait/notify`, détaillé dans la partie 5). |
 | 2 | **Deadlock** | Le revers des verrous : dès qu'un thread en prend **plusieurs**, il risque l'interblocage. On le provoque, on le détecte, puis on le corrige (ordre global, `tryLock`). |
-| 3 | **Structures de données** | Suite directe de la race condition : `AtomicInteger` la corrige sans verrou, puis le CAS sur un objet, puis `ConcurrentHashMap`. Enfin, on réécrit soi-même un entier atomique et une file bloquante (l'étape 6 utilise `wait/notifyAll`, détaillé dans la partie 5). |
+| 3 | **Structures de données** | Suite directe de la race condition : `AtomicInteger` la corrige sans verrou, puis le CAS sur un objet, puis `ConcurrentHashMap`. Enfin, on réécrit soi-même un entier atomique et une file thread-safe, sans attente (la version bloquante est dans la partie 5). |
 | 4 | **Pools et futures** | Après avoir compris la coordination, on cesse de créer des threads à la main : on les confie à un pool. |
 | 5 | **Producteur / consommateur** | Premier schéma classique, d'abord à la main (`wait/notify`), puis avec une `BlockingQueue`, enfin avec une file bloquante maison, simple à réécrire en entretien. |
 | 6 | **Lecteurs / rédacteurs** | Schéma où les lectures dominent : verrous de lecture et d'écriture, puis lecture optimiste, enfin un verrou écrit à la main. |
@@ -108,7 +108,7 @@ Fiche détaillée : [`README-structures-de-donnees.md`](README-structures-de-don
 | 3 | `etape3_atomicreference` | `AtomicReferenceDemo` | CAS sur un **objet** : `compareAndSet(attendu, nouveau)` ne réussit que pour un seul thread ; schéma lire, calculer, `compareAndSet`, recommencer en cas d'échec. |
 | 4 | `etape4_concurrenthashmap` | `ConcurrentHashMapDemo` | Une `HashMap` perd des clés même quand elles sont distinctes ; `ConcurrentHashMap` n'en perd aucune. |
 | 5 | `etape5_atomicpair` | `Demo` | `MyAtomicPairInteger` : `AtomicInteger` maison toujours **pair** (+2 par incrément), écritures `synchronized`, lecture `volatile` sans verrou. |
-| 6 | `etape6_concurrentqueue` | aucune | `MyConcurrentQueue` : `ArrayBlockingQueue` maison, tableau circulaire sous un moniteur, `while (pleine/vide) wait()` + `notifyAll()`. |
+| 6 | `etape6_concurrentqueue` | `Main` | `MyConcurrentQueue` : file de `String` maison, sans limite de taille, tableau qui s'agrandit sous un verrou privé. `retrieve()` renvoie `null` si elle est vide : ni `wait()`, ni `notifyAll()`. |
 
 Suite possible (reportée, voir `PLAN-mylib.md`) : `MyLocker` + `MyCondition`.
 
@@ -119,7 +119,7 @@ Suite possible (reportée, voir `PLAN-mylib.md`) : `MyLocker` + `MyCondition`.
 - Atomique = **une seule variable**. Plusieurs variables liées demandent un verrou.
 - `ConcurrentHashMap` protège **chaque appel**, pas une séquence : jamais `get` puis `put` ; utiliser `merge`, `compute`, `putIfAbsent`.
 - Un invariant (« toujours pair ») se protège en **une seule** opération atomique : deux opérations atomiques à la suite ne sont pas atomiques. `volatile` donne la visibilité, pas l'atomicité.
-- File bloquante maison : `wait()` dans un **`while`**, `notifyAll()` (un seul moniteur pour deux conditions).
+- File maison sans attente : **un même verrou pour tous les accès**, et `retrieve()` directement, au lieu de `size()` puis retrait. Sans limite de taille, il n'y a **pas de contre-pression**.
 
 ---
 

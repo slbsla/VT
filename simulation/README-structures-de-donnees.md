@@ -2,7 +2,7 @@
 
 Package racine : `fr.vt.simulation.threadclassique.structuresdonnees` (les packages `etape1_atomicinteger` à `etape6_concurrentqueue` ci-dessous en sont des sous-packages).
 
-Fil conducteur : **comment modifier une donnée partagée sans perdre d'écriture**. Les trois premières étapes le font avec le **CAS** (Compare-And-Swap) sur une variable ; la quatrième passe à une map entière. Les étapes 5 et 6 **réécrivent** deux structures à la main, avec `synchronized` : un entier atomique et une file bloquante.
+Fil conducteur : **comment modifier une donnée partagée sans perdre d'écriture**. Les trois premières étapes le font avec le **CAS** (Compare-And-Swap) sur une variable ; la quatrième passe à une map entière. Les étapes 5 et 6 **réécrivent** deux structures à la main, avec `synchronized` : un entier atomique et une file thread-safe.
 
 | Étape | Package | Démo | Notion |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Fil conducteur : **comment modifier une donnée partagée sans perdre d'écritur
 | 3 | `etape3_atomicreference` | `AtomicReferenceDemo` | `AtomicReference`, CAS sur un objet |
 | 4 | `etape4_concurrenthashmap` | `ConcurrentHashMapDemo` | `HashMap` vs `ConcurrentHashMap` |
 | 5 | `etape5_atomicpair` | `Demo` | `MyAtomicPairInteger` : entier atomique maison, toujours **pair** |
-| 6 | `etape6_concurrentqueue` | aucune | `MyConcurrentQueue<T>` : file bloquante bornée maison |
+| 6 | `etape6_concurrentqueue` | `Main` | `MyConcurrentQueue` : file de `String` maison, sans limite de taille et sans attente |
 
 Les étapes sont numérotées dans l'ordre d'apprentissage conseillé :
 
@@ -22,7 +22,7 @@ Les étapes sont numérotées dans l'ordre d'apprentissage conseillé :
 | 3 | `AtomicReference` | Il généralise le CAS à n'importe quel objet (`compareAndSet` dans une boucle de réessai). |
 | 4 | `ConcurrentHashMap` | Son atomicité (`merge`, `compute`, `putIfAbsent`) devient plus facile à comprendre une fois le CAS vu. |
 | 5 | `MyAtomicPairInteger` | Après avoir utilisé les atomiques du JDK, on en écrit un soi-même, avec un invariant à protéger. |
-| 6 | `MyConcurrentQueue` | On passe d'une seule variable à un état complet (tableau, indices, compteur), avec attente et réveil des threads. |
+| 6 | `MyConcurrentQueue` | On passe d'une seule variable à un état complet (tableau et compteur) : tous les accès passent par le même verrou. |
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -252,58 +252,117 @@ La démo vérifie qu'aucun ajout n'est perdu. Elle ne teste ni la parité pendan
 
 ---
 
-## 6. `MyConcurrentQueue` : une file bloquante maison
+## 6. `Main` : une file thread-safe maison (`MyConcurrentQueue`)
 
 ### Notion
-Une file bloquante **bornée**, comme `ArrayBlockingQueue` : `put()` attend tant que la file est pleine, `take()` attend tant qu'elle est vide. C'est la **contre-pression** : un producteur trop rapide est freiné au lieu de remplir la mémoire. C'est la question d'entretien « code-moi une `BlockingQueue` ».
+`MyConcurrentQueue` est une file FIFO de **`String`**, **sans limite de taille** et **sans attente de place ou d'élément**. Elle s'utilise comme `ConcurrentLinkedQueue`, mais fonctionne autrement : un **tableau qui s'agrandit**, protégé par un **verrou privé**. Celle du JDK utilise des nœuds chaînés et le **CAS**, sans verrou.
 
-API : `MyConcurrentQueue(int capacity)`, `put(T)`, `T take()`, `int size()` et `int capacity()`. `null` est refusé, comme dans toute `BlockingQueue`.
-
-Cette étape contient **seulement la classe**, sans démo. Pour voir une file maison avec des producteurs et des consommateurs, lancer `Main` (`producteurconsommateur.etape3_mycustom_queue`). Cette démo utilise une **autre** classe, `MyBlockingFifo` : elle ne teste donc pas `MyConcurrentQueue`.
-
-### Déroulement
-Les éléments sont dans un **tableau circulaire** : `head` = prochain élément à lire, `tail` = prochaine case libre, `count` = nombre d'éléments. Après la dernière case, on repart à 0 (`(i + 1) % capacité`). Tout cet état est protégé par **un seul moniteur**, un objet `lock` privé.
+API :
+- `add(String)` ajoute en fin de file (`null` est refusé) ;
+- `String retrieve()` retire l'élément le plus ancien, ou renvoie `null` **tout de suite** si la file est vide ;
+- `int size()` renvoie le nombre d'éléments.
 
 ```java
-public void put(T e) throws InterruptedException {
+public void add(String element) {
+    Objects.requireNonNull(element, "null est refusé");
     synchronized (lock) {
-        while (count == items.length) lock.wait();      // pleine : on attend
-        items[tail] = e; tail = (tail + 1) % items.length; count++;
-        lock.notifyAll();                               // réveiller les consommateurs
+        if (count == items.length) {
+            items = Arrays.copyOf(items, items.length + 1); // plein : on ajoute une case
+        }
+        items[count] = element;
+        count++;
     }
 }
-public T take() throws InterruptedException {
+
+public String retrieve() {
     synchronized (lock) {
-        while (count == 0) lock.wait();                 // vide : on attend
-        T e = (T) items[head]; items[head] = null; head = (head + 1) % items.length; count--;
-        lock.notifyAll();                               // réveiller les producteurs
-        return e;
+        if (count == 0) {
+            return null;
+        }
+        String first = items[0];
+        count--;
+        System.arraycopy(items, 1, items, 0, count); // décale les éléments restants
+        items[count] = null;
+        return first;
     }
 }
 ```
 
+### Pourquoi pas de `wait()` ni de `notifyAll()`
+- La file n'est **jamais pleine** : `add()` n'attend pas de place.
+- Si elle est **vide**, `retrieve()` renvoie `null` au lieu d'attendre.
+
+Aucun thread n'attend une condition, donc il n'y a personne à réveiller. Les threads peuvent seulement attendre **brièvement le verrou**. Pour une file qui attend (bloquante), voir `MyBlockingFifo` (`producteurconsommateur.etape3_mycustom_queue`).
+
+### Comment le tableau s'agrandit
+Un tableau Java a une **taille fixe**. Celui de la file est **vide** au départ (`new String[0]`). Quand il est plein (`count == items.length`), `Arrays.copyOf` crée un tableau avec **une case de plus** et y recopie **tous** les éléments. Le premier ajout n'est pas un cas particulier : 0 + 1 = 1. Les cases libérées par `retrieve()` sont réutilisées, sans nouvelle copie pour agrandir le tableau.
+
+**`+ 1` ou `* 2` ?** `+ 1` est plus simple, mais si on ajoute sans retirer, chaque ajout recopie tout. En doublant la taille, les copies deviennent rares. Nombre total d'éléments recopiés en partant d'une file vide, sans retrait :
+
+| Ajouts | `+ 1` (`MyConcurrentQueue`) | `* 2` |
+|---|---|---|
+| 10 | 45 | 15 |
+| 1 000 | 499 500 | 1 023 |
+| 40 000 | 799 980 000 | 65 535 |
+| n | O(n²) | O(n), donc O(1) en moyenne par ajout (coût *amorti*) |
+
+Avec `* 2`, un tableau vide doit être traité à part, car 0 × 2 = 0. `ArrayList` suit le même principe, mais agrandit son tableau d'environ 50 % à chaque fois.
+
+Le plus ancien élément est toujours dans la case 0. `retrieve()` le retire, puis **décale** les autres d'une case vers la gauche.
+
+**Piège :** ne pas écrire `synchronized (items)`. Comme `items` change quand le tableau grandit, deux threads pourraient utiliser **deux verrous différents**. D'où l'objet `lock`, qui est `final`.
+
+### Et le tableau circulaire ?
+Dans une file **bornée** comme `ArrayBlockingQueue`, on réutilise les cases libérées : après la dernière, on revient à la case 0 avec `(i + 1) % capacité`. Il n'y a donc ni éléments à décaler, ni tableau à agrandir.
+
+`MyConcurrentQueue` n'en utilise pas : le décalage est plus simple à écrire, mais plus lent.
+
+| Solution | Code | Retirer le premier élément |
+|---|---|---|
+| **Tableau avec décalage** (`MyConcurrentQueue`) | Simple | O(n) |
+| `ArrayList` | Très simple | O(n) : elle décale aussi |
+| Tableau circulaire | Plus complexe, surtout pour l'agrandir | O(1) |
+| `ArrayDeque` (tableau circulaire qui s'agrandit) | Très simple | O(1) |
+
+Aucune n'est thread-safe sans verrou.
+
+### Déroulement
+1. **Ajouts** : **2 threads** ajoutent chacun **1 000** éléments. Après les `join()`, la taille doit être de **2 000**.
+2. **Retraits** : 2 autres threads en retirent chacun **1 000**. Après les `join()`, la taille doit être de **0**.
+
+La démo se lit à l'écran : elle affiche la taille obtenue et la taille attendue. Elle ne vérifie ni l'ordre, ni les doublons.
+
+Les retraits commencent **après** tous les ajouts, donc `retrieve()` ne renvoie jamais `null` ici. Si des ajouts étaient encore en cours, `null` voudrait seulement dire « vide **pour l'instant** ».
+
+Pour voir le problème, retirer le `synchronized` de `add()` et de `retrieve()` : des éléments peuvent être perdus et des exceptions peuvent apparaître. Le résultat change à chaque exécution.
+
 ### Avantages
-- Ordre FIFO et contre-pression, avec seulement `synchronized` et `wait/notifyAll`.
-- Tableau alloué une seule fois : pas de nœud à créer pour chaque élément.
-- Le verrou privé empêche un code extérieur de bloquer la file ou de perturber ses notifications.
+- Aucune collection Java : un tableau, un compteur et un seul verrou. Facile à expliquer en entretien.
+- Pas d'attente d'une place ou d'un élément, donc pas de `InterruptedException` à gérer.
+- Le verrou privé empêche un code extérieur de bloquer la file.
 
 ### Limites
-- **Réveils inutiles** : producteurs et consommateurs attendent sur le même moniteur. `ArrayBlockingQueue` utilise un `ReentrantLock` et deux `Condition` (`notFull`, `notEmpty`) pour ne réveiller que le bon camp avec `signal()`.
-- Pas de timeout ni de `close()`.
-- `size()` peut être dépassée dès le retour : `if (size() < capacité) put(e)` ne garantit pas que `put()` n'attendra pas (check-then-act).
+- **Pas de contre-pression** : si les producteurs sont trop rapides, la file grossit jusqu'à l'`OutOfMemoryError`.
+- **Pas d'attente d'un élément** : rappeler `retrieve()` en boucle sur une file vide utilise inutilement le processeur (*busy waiting*). Dans ce cas, utiliser une file bloquante.
+- **Un seul verrou** : les ajouts et les retraits se font un par un.
+- **Ajout lent quand le tableau est plein** : `add()` recopie tous les éléments (O(n)) **en gardant le verrou**. Pour aller plus vite, doubler la taille.
+- **Retrait lent si la file est grande** : `retrieve()` décale tous les éléments restants (O(n)) **en gardant le verrou**, donc les autres threads attendent plus longtemps.
+- Le tableau **ne rétrécit jamais** : après un pic, il garde sa grande taille, même si la file est vide.
 
 ### Astuces
-- **`while` et pas `if`** : au réveil, un autre thread a pu prendre la place ou l'élément, et le réveil peut être intempestif (*spurious wakeup*).
-- **`notifyAll()` et pas `notify()`** : `notify()` pourrait réveiller le mauvais camp. Le signal serait perdu et tous les threads pourraient finir par attendre.
-- `wait()` et `notifyAll()` s'appellent **sur l'objet verrouillé**, sinon `IllegalMonitorStateException`.
+- Tester `null` avant d'utiliser le résultat : `queue.retrieve().length()` lève une `NullPointerException` si la file est vide.
+- `add()` refuse `null` : un `null` renvoyé par `retrieve()` veut donc toujours dire « vide ».
+- Après le décalage, mettre l'ancienne dernière case à `null` : sinon, le tableau garde une référence en trop et le ramasse-miettes ne peut pas libérer l'objet.
+- Avec `String[]`, aucun cast n'est nécessaire. Pour accepter n'importe quel type, il faudrait une classe générique `MyConcurrentQueue<T>` : Java interdit `new T[10]`, donc on utiliserait un `Object[]` et un cast vers `T` dans `retrieve()`.
+- `if (queue.size() > 0) queue.retrieve()` ne garantit pas d'obtenir un élément (check-then-act) : un autre thread peut passer entre les deux appels. Appeler directement `retrieve()` et tester `null`.
 
 ### Bonnes pratiques
-- Mettre la case libérée à `null` dans `take()` : sinon, le tableau garde une référence qui empêche le ramasse-miettes de libérer l'objet.
-- Pour l'arrêt, envoyer une poison pill **par consommateur**, une fois **tous** les producteurs terminés.
-- En production, utiliser `ArrayBlockingQueue`.
+- Protéger **tous** les accès avec le même verrou, même la lecture dans `size()`.
+- Ne pas logger dans les boucles de la démo.
+- En production : `ConcurrentLinkedQueue` si on ne veut pas attendre, ou une `BlockingQueue` **bornée** pour la contre-pression.
 
 ### À retenir
-> File bloquante = état partagé sous **un** verrou, attente avec **`while (condition d'attente) wait()`**, réveil avec **`notifyAll()`** après chaque changement. Version JDK : un `ReentrantLock` et deux `Condition`.
+> Tableau + compteur + **un même verrou `final` pour tous les accès** = file thread-safe. Tableau plein : on ajoute une case (simple, mais O(n) ; doubler la taille serait plus rapide). Retrait : on décale (simple, mais O(n)). Sans limite et sans attente : pas de `wait()`, mais **pas de contre-pression**. `retrieve()` teste et retire en **une seule** opération atomique.
 
 ---
 
@@ -318,7 +377,8 @@ public T take() throws InterruptedException {
 | Map partagée entre threads | `ConcurrentHashMap` |
 | Mettre à jour atomiquement une entrée de map | `merge` / `compute` / `computeIfAbsent` / `putIfAbsent` |
 | Protéger un invariant sur plusieurs variables | `synchronized` ou un verrou (voir `synchroniseurs`) |
-| Passer des éléments entre threads, avec contre-pression | `ArrayBlockingQueue` (`MyConcurrentQueue` pour comprendre son principe) |
+| Passer des éléments entre threads, sans attendre | `ConcurrentLinkedQueue` (CAS ; `MyConcurrentQueue` offre le même usage, avec un verrou) |
+| Passer des éléments entre threads, avec contre-pression | `ArrayBlockingQueue` (`MyBlockingFifo` pour comprendre l'attente et les réveils) |
 
 ## Questions d'entretien fréquentes
 
@@ -334,5 +394,5 @@ public T take() throws InterruptedException {
 10. **Pourquoi un `AtomicLong` ralentit-il avec beaucoup de threads ?** Tous font leur CAS sur la même case mémoire : un seul réussit à chaque tour, les autres relisent et recommencent, et la ligne de cache fait sans cesse l'aller-retour entre les cœurs.
 11. **Pourquoi `volatile int` + `value += 2` ne suffit-il pas ? Et deux `incrementAndGet()` à la suite ?** `volatile` garantit la visibilité, pas l'atomicité de « lire, calculer, écrire ». Deux opérations atomiques à la suite ne forment pas une opération atomique. Il faut passer d'un état valide à un autre en **une seule** opération atomique (bloc `synchronized` ou CAS). (`MyAtomicPairInteger`)
 12. **Comment `AtomicInteger.incrementAndGet()` est-il codé ?** En Java, un champ `volatile int` et un ajout atomique via `Unsafe`, dont le principe est une boucle CAS (lire, calculer, comparer et écrire, recommencer si raté). Sur x86, la JVM peut le remplacer par une seule instruction (`lock xadd`).
-13. **Codez une file bloquante bornée.** Tableau circulaire + `synchronized` + `while (pleine) wait()` / `while (vide) wait()` + `notifyAll()`. Questions qui suivent : pourquoi `while` ? pourquoi `notifyAll` ? comment faire mieux ? Réponse à la dernière : `ReentrantLock` + deux `Condition`, pour ne réveiller que le bon camp. (`MyConcurrentQueue`)
+13. **Codez une file bloquante bornée.** `ArrayDeque` et capacité maximale (ou tableau circulaire) + `synchronized` + `while (pleine) wait()` / `while (vide) wait()` + `notifyAll()`. Questions qui suivent : pourquoi `while` ? pourquoi `notifyAll` ? comment faire mieux ? Réponse à la dernière : `ReentrantLock` + deux `Condition`, pour ne réveiller que le bon camp. (`MyBlockingFifo`, dans `producteurconsommateur.etape3_mycustom_queue`)
 14. **Comment arrêter proprement plusieurs consommateurs ?** Avec une `BlockingQueue` classique : une poison pill par consommateur, envoyée après la fin de tous les producteurs. Avec une seule, un consommateur s'arrête et les autres attendent dans `take()` pour toujours. Autre solution : une file maison avec `close()`, qui réveille tous les threads en attente.
