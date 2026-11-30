@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape5_exchanger;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.Exchanger;
 
 /**
@@ -32,6 +35,8 @@ import java.util.concurrent.Exchanger;
  */
 public class ExchangerDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(ExchangerDemo.class);
+
     public static void main(String[] args) {
         // Un Exchanger est toujours partagé par EXACTEMENT deux threads
         Exchanger<String> exchanger = new Exchanger<>();
@@ -44,12 +49,12 @@ public class ExchangerDemo {
         try {
             Thread.sleep(workMillis); // travail simulé avant le rendez-vous
             String mine = "données-" + name.toLowerCase();
-            System.out.println(name + " arrive au rendez-vous avec : " + mine);
+            log.info("{} arrive au rendez-vous avec : {}", name, mine);
 
             // exchange() bloque jusqu'à l'arrivée de l'autre thread, puis chacun reçoit la donnée de l'autre
             String received = exchanger.exchange(mine);
 
-            System.out.println(name + " a reçu : " + received);
+            log.info("{} a reçu : {}", name, received);
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

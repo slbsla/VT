@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.executor.etape3_completablefuture;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -24,6 +27,8 @@ import java.util.concurrent.CompletableFuture;
  */
 public class CompletableFutureSupplyAsyncDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(CompletableFutureSupplyAsyncDemo.class);
+
     public static void main(String[] args) {
 
         CompletableFuture<Integer> future = CompletableFuture.supplyAsync(() -> {
@@ -36,15 +41,15 @@ public class CompletableFutureSupplyAsyncDemo {
             return 10 + 20 ;
         });
 
-        System.out.println("Thread principal 01");
+        log.info("Thread principal 01");
 
         // join() attend le résultat comme get(), mais lève une exception non vérifiée
         // (CompletionException) : pas de throws ni de try/catch obligatoire
         Integer result = future.join();
 
-        System.out.println("Résultat : " + result);
+        log.info("Résultat : {}", result);
 
-        System.out.println("Thread principal 02");
+        log.info("Thread principal 02");
 
     }
 }

@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape6_mysemaphore;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Démo MySemaphore : 10 voitures se partagent un parking de 3 places.
  *
@@ -8,6 +11,8 @@ package fr.vt.simulation.threadclassique.synchroniseurs.etape6_mysemaphore;
  * Lancer : {@code mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.synchroniseurs.etape6_mysemaphore.MySemaphoreParkingDemo}
  */
 public class MySemaphoreParkingDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(MySemaphoreParkingDemo.class);
 
     private static final int PLACES = 3;
     private static final int CARS = 10;
@@ -23,12 +28,12 @@ public class MySemaphoreParkingDemo {
 
     private static void park(MySemaphore parking, int carId) {
         try {
-            System.out.println("Voiture " + carId + " attend une place");
+            log.info("Voiture {} attend une place", carId);
             parking.acquire();
             try {
-                System.out.println("Voiture " + carId + " entre dans le parking");
+                log.info("Voiture {} entre dans le parking", carId);
                 Thread.sleep(500);
-                System.out.println("Voiture " + carId + " quitte le parking");
+                log.info("Voiture {} quitte le parking", carId);
             } finally {
                 parking.release();
             }

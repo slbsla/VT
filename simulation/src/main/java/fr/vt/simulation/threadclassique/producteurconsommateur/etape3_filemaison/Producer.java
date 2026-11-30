@@ -1,6 +1,11 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_filemaison;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 class Producer extends Thread {
+
+    private static final Logger log = LoggerFactory.getLogger(Producer.class);
 
     private final MyBlockingQueue<Integer> queue;
     private final int first;
@@ -18,11 +23,11 @@ class Producer extends Thread {
         try {
             for (int i = first; i <= last; i++) {
                 queue.put(i); // bloque si la file est pleine (contre-pression)
-                System.out.println(getName() + " : produit " + i);
+                log.info("{} : produit {}", getName(), i);
                 Thread.sleep(100);
             }
             // Le producteur ne ferme pas la file : un autre producteur peut encore s'en servir
-            System.out.println(getName() + " : terminé");
+            log.info("{} : terminé", getName());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

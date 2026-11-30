@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape4_cyclicbarrier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 
@@ -38,6 +41,8 @@ import java.util.concurrent.CyclicBarrier;
  */
 public class CyclicBarrierDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(CyclicBarrierDemo.class);
+
     private static final int THREADS = 3;
     private static final int STEPS = 4;
 
@@ -45,7 +50,7 @@ public class CyclicBarrierDemo {
         // Le Runnable est exécuté UNE fois par cycle, par le dernier thread arrivé, avant de libérer les autres
         int[] step = {1}; // numéro d'étape affiché par l'action de barrière (modifiée seulement par elle)
         CyclicBarrier barrier = new CyclicBarrier(THREADS, () ->
-                System.out.println(">>> Tous arrivés : étape " + step[0]++ + " terminée, on repart ensemble"));
+                log.info(">>> Tous arrivés : étape {} terminée, on repart ensemble", step[0]++));
 
         for (int i = 1; i <= THREADS; i++) {
             int id = i;
@@ -57,7 +62,7 @@ public class CyclicBarrierDemo {
         try {
             for (int step = 1; step <= STEPS; step++) {
                 Thread.sleep(id * 1000L); // travail simulé : plus le numéro est grand, plus le thread est lent
-                System.out.println("Thread " + id + " arrive à la barrière (étape " + step + ")");
+                log.info("Thread {} arrive à la barrière (étape {})", id, step);
                 // await() bloque jusqu'à ce que THREADS threads l'aient appelé, puis la barrière se réinitialise
                 barrier.await();
             }
@@ -65,7 +70,7 @@ public class CyclicBarrierDemo {
             Thread.currentThread().interrupt();
         } catch (BrokenBarrierException e) {
             // Un autre thread a été interrompu ou a échoué : la barrière est cassée pour tout le monde
-            System.out.println("Thread " + id + " : barrière cassée");
+            log.info("Thread {} : barrière cassée", id);
         }
     }
 }

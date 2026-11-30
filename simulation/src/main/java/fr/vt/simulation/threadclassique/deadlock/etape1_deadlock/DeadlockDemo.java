@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.deadlock.etape1_deadlock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;
@@ -39,6 +42,8 @@ import java.lang.management.ThreadMXBean;
  */
 public class DeadlockDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(DeadlockDemo.class);
+
     private static final int AMOUNT = 100;
 
     public static void main(String[] args) throws InterruptedException {
@@ -64,17 +69,17 @@ public class DeadlockDemo {
         // Renvoie les ids des threads engagés dans un cycle d'attente de verrous (null s'il n'y en a pas).
         long[] ids = mx.findDeadlockedThreads();
         if (ids == null) {
-            System.out.println("Pas de deadlock cette fois-ci");
+            log.info("Pas de deadlock cette fois-ci");
             return;
         }
 
-        System.out.println("Deadlock détecté : " + ids.length + " threads bloqués");
+        log.info("Deadlock détecté : {} threads bloqués", ids.length);
         for (ThreadInfo info : mx.getThreadInfo(ids)) {
-            System.out.println(" - " + info.getThreadName() + " (" + info.getThreadState() + ") attend "
-                    + lockLabel(info.getLockName(), a, b) + " détenu par " + info.getLockOwnerName());
+            log.info(" - {} ({}) attend {} détenu par {}",
+                    info.getThreadName(), info.getThreadState(), lockLabel(info.getLockName(), a, b), info.getLockOwnerName());
         }
         // Lecture sans verrou : acceptable ici car plus aucun thread ne modifie les soldes.
-        System.out.println("Aucun virement n'a abouti : A = " + a.balance() + ", B = " + b.balance());
+        log.info("Aucun virement n'a abouti : A = {}, B = {}", a.balance(), b.balance());
 
         // Avec exec:java, main tourne dans la JVM de Maven, qui ne s'arrête pas à la fin de main
         // et dont le plugin tente de nettoyer les threads restants : ceux-ci ne finiront jamais.
@@ -85,16 +90,16 @@ public class DeadlockDemo {
     private static void transfer(Account from, Account to, int amount) {
         String me = Thread.currentThread().getName();
         synchronized (from) {
-            System.out.println("[" + me + "] verrouille " + from);
+            log.info("[{}] verrouille {}", me, from);
             // Pause pour que l'autre thread ait le temps de prendre son premier verrou :
             // sans elle, le deadlock serait possible mais rare.
             sleepQuietly(100);
-            System.out.println("[" + me + "] attend " + to + "...");
+            log.info("[{}] attend {}...", me, to);
             synchronized (to) {
                 // Jamais atteint : l'autre thread détient « to » et attend « from ».
                 from.withdraw(amount);
                 to.deposit(amount);
-                System.out.println("[" + me + "] virement effectué");
+                log.info("[{}] virement effectué", me);
             }
         }
     }

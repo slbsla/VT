@@ -1,8 +1,13 @@
 package fr.vt.simulation.threadclassique.structuresdonnees.etape5_atomicpair;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class Demo {
+
+    private static final Logger log = LoggerFactory.getLogger(Demo.class);
 
     private static final int PER_THREAD = 100_000;
 
@@ -21,9 +26,9 @@ public class Demo {
         t1.join();
         t2.join();
 
-        System.out.println("Attendu : " + 2 * PER_THREAD * 2 );
-        System.out.println("int           : " + counter);
-        System.out.println("AtomicInteger : " + atomicCounter.get());
+        log.info("Attendu : {}", 2 * PER_THREAD * 2);
+        log.info("int           : {}", counter);
+        log.info("AtomicInteger : {}", atomicCounter.get());
     }
 
     private static void count() {

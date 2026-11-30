@@ -1,5 +1,8 @@
 package fr.vt.simulation.virtualthread.demo0;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ExecutorService;
@@ -8,6 +11,8 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class LaverieVirtualThreadsDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(LaverieVirtualThreadsDemo.class);
 
     // 4 machines à laver disponibles en même temps
     private static final int NB_MACHINES = 4;
@@ -18,12 +23,12 @@ public class LaverieVirtualThreadsDemo {
 
         int nombreClients = 500;
 
-        System .out.println("=== 1. Pool classique TROP PETIT (ex. 3 threads pour 40 clients) ===");
+        log.info("=== 1. Pool classique TROP PETIT (ex. 3 threads pour 40 clients) ===");
         // Pertes : les threads sont peu nombreux et restent bloqués pendant Thread.sleep().
         // Même si des machines se libèrent, il faut attendre qu'un des 3 threads soit libre.
         executerLaverie(Executors.newFixedThreadPool(3), nombreClients);
 
-        System.out.println("\n=== 2. Virtual Threads (1 virtual thread par client) ===");
+        log.info("=== 2. Virtual Threads (1 virtual thread par client) ===");
         // Gains : chaque client a son propre virtual thread léger.
         // Pendant le "lavage" (attente bloquante), le thread virtuel se met en pause
         // sans monopoliser un thread OS, et reprend dès que c'est prêt.
@@ -59,6 +64,6 @@ public class LaverieVirtualThreadsDemo {
         } // try-with-resources attend la fin de toutes les tâches (Java 19+)
 
         long dureeMs = Duration.between(debut, Instant.now()).toMillis();
-        System.out.printf("Clients servis : %d | Temps total : %d ms%n", lavagesTermines.get(), dureeMs);
+        log.info("Clients servis : {} | Temps total : {} ms", lavagesTermines.get(), dureeMs);
     }
 }

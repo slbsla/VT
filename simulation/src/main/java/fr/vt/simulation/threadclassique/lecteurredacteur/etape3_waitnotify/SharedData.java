@@ -1,7 +1,12 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape3_waitnotify;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /** Donnée partagée, protégée par {@link MyReadWriteLock}. */
 class SharedData {
+
+    private static final Logger log = LoggerFactory.getLogger(SharedData.class);
 
     private final MyReadWriteLock lock = new MyReadWriteLock();
 
@@ -10,7 +15,7 @@ class SharedData {
     void read() throws InterruptedException {
         lock.lockRead();
         try {
-            System.out.println(Thread.currentThread().getName() + " lit : version " + version);
+            log.info("{} lit : version {}", Thread.currentThread().getName(), version);
             Thread.sleep(300);
         } finally {
             lock.unlockRead();
@@ -23,7 +28,7 @@ class SharedData {
             int current = version;
             Thread.sleep(300);
             version = current + 1;
-            System.out.println(Thread.currentThread().getName() + " écrit : version " + version);
+            log.info("{} écrit : version {}", Thread.currentThread().getName(), version);
         } finally {
             lock.unlockWrite();
         }

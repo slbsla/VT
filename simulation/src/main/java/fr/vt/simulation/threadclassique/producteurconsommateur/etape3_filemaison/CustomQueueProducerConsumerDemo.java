@@ -1,10 +1,15 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_filemaison;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 public class CustomQueueProducerConsumerDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(CustomQueueProducerConsumerDemo.class);
 
     private static final long TIMEOUT_MS = 2_000;
 
@@ -12,11 +17,11 @@ public class CustomQueueProducerConsumerDemo {
         boolean ok = testFullFlow();
         ok &= testCloseWakesConsumers();
         ok &= testCloseWakesProducer();
-        System.out.println(ok ? "Tous les tests : OK" : "Au moins un test : ÉCHEC");
+        log.info(ok ? "Tous les tests : OK" : "Au moins un test : ÉCHEC");
     }
 
     private static boolean testFullFlow() throws InterruptedException {
-        System.out.println("--- Test 1 : 2 producteurs, 2 consommateurs, capacité 5 ---");
+        log.info("--- Test 1 : 2 producteurs, 2 consommateurs, capacité 5 ---");
         MyBlockingQueue<Integer> queue = new MyBlockingQueue<>(5);
         Producer p1 = new Producer("Producteur 1", queue, 1, 10);
         Producer p2 = new Producer("Producteur 2", queue, 11, 20);
@@ -31,7 +36,7 @@ public class CustomQueueProducerConsumerDemo {
         // Ordre important : fermer avant la fin des producteurs ferait échouer leurs put()
         p1.join();
         p2.join();
-        System.out.println("main : producteurs terminés, fermeture de la file");
+        log.info("main : producteurs terminés, fermeture de la file");
         queue.close(); // un seul appel suffit, quel que soit le nombre de consommateurs
         c1.join();
         c2.join();
@@ -50,7 +55,7 @@ public class CustomQueueProducerConsumerDemo {
     }
 
     private static boolean testCloseWakesConsumers() throws InterruptedException {
-        System.out.println("--- Test 2 : close() avec 2 consommateurs en attente ---");
+        log.info("--- Test 2 : close() avec 2 consommateurs en attente ---");
         MyBlockingQueue<Integer> queue = new MyBlockingQueue<>(1);
         boolean[] gotNull = new boolean[2]; // une case par thread, lue après la fin du thread
         Thread[] consumers = new Thread[2];
@@ -75,7 +80,7 @@ public class CustomQueueProducerConsumerDemo {
     }
 
     private static boolean testCloseWakesProducer() throws InterruptedException {
-        System.out.println("--- Test 3 : close() avec 1 producteur en attente ---");
+        log.info("--- Test 3 : close() avec 1 producteur en attente ---");
         MyBlockingQueue<Integer> queue = new MyBlockingQueue<>(1);
         queue.put(1); // la file est pleine
         boolean[] rejected = new boolean[1];
@@ -137,7 +142,7 @@ public class CustomQueueProducerConsumerDemo {
     }
 
     private static boolean report(String name, boolean success, String details) {
-        System.out.println(name + " : " + (success ? "OK" : "ÉCHEC : " + details));
+        log.info("{} : {}", name, success ? "OK" : "ÉCHEC : " + details);
         return success;
     }
 }

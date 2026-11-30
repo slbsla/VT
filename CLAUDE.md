@@ -28,7 +28,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The folder is a git repository (`origin` = https://github.com/slbsla/VT.git, transferred from `iasamir101/VT`; branch `master`). Main content:
 
-- `simulation/`: Maven project (Java 21, no dependencies) holding the runnable examples, package root `fr.vt.simulation`:
+- `simulation/`: Maven project (Java 21; only dependency: Logback, which brings SLF4J) holding the runnable examples, package root `fr.vt.simulation`:
   - `threadclassique`: classic multithreading, one sub-package per notion; learning-order sub-packages are named `etapeN_name`, numbered from 1 (`etape0_race` is the one exception: step 0 of synchronisation, the problem the other steps solve) (`synchroniseurs.{etape0_race (race condition),etape1_semaphore,etape2_synchronized,etape3_countdownlatch,etape4_cyclicbarrier,etape5_exchanger,etape6_mysemaphore}`, `deadlock.{etape1_deadlock,etape2_lockordering,etape3_trylock}` (the problem with detection, then fix by lock ordering, then fix by `tryLock` timeout; bank-transfer theme), `executor.{etape1_pool,etape2_callablefuture,etape3_completablefuture}` (numbered by learning order: pool, then Future, then CompletableFuture), `structuresdonnees.{etape1_atomicinteger,etape2_atomiclong,etape3_atomicreference,etape4_concurrenthashmap,etape5_atomicpair,etape6_concurrentqueue}` (numbered by learning order: atomic CAS counter, `AtomicLong` vs `LongAdder` under contention, CAS on references, thread-safe map, then two hand-written structures, see below), `producteurconsommateur.{etape1_waitnotify,etape2_blockingqueue,etape3_filemaison}`, `lecteurredacteur.{etape1_readwritelock,etape2_stampedlock,etape3_waitnotify}`).
   - Re-implementations of JDK tools (the former `mylib` package no longer exists, at the author's request; do not recreate it). Each class never uses the JDK tool it replaces:
     - `structuresdonnees.etape5_atomicpair`: `MyAtomicPairInteger` (an `AtomicInteger` holding only EVEN numbers, "pair" in French: +2 per increment, odd values rejected; `volatile int` read without lock, writes in `synchronized` methods; the author removed the `VarHandle` version) and its demo, named `Demo`.
@@ -51,7 +51,7 @@ The folder is a git repository (`origin` = https://github.com/slbsla/VT.git, tra
 - `knowledge.md`: French refresher course covering every notion of `Objectif.txt`.
 - `qcm/qcm.html`: the level-0 quiz (see below).
 
-Conventions for examples: example files the author hands over belong in `threadclassique` unless stated otherwise. Classes and identifiers in English, comments and console output in French; comment the concurrency mechanism, not trivial code.
+Conventions for examples: example files the author hands over belong in `threadclassique` unless stated otherwise. Classes and identifiers in English, comments and console output in French; comment the concurrency mechanism, not trivial code. Output in the whole `simulation` project (`threadclassique` and `virtualthread`, including the short interview versions) goes through SLF4J, never `System.out`: `private static final Logger log = LoggerFactory.getLogger(X.class);` and parameterised messages (`log.info("Voiture {}", id)`), format in `simulation/src/main/resources/logback.xml` (time, thread, level, class, message; it shortens the `exec:java` main thread name to `main`). Output samples in Javadoc and READMEs show only the message, without the log prefix. Never log inside measured loops or race-condition loops.
 
 ## Commands
 

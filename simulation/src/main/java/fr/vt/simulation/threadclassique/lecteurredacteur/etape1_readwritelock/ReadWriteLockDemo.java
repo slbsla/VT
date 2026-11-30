@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape1_readwritelock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 
 /**
@@ -35,6 +38,8 @@ import java.util.List;
 
 public class ReadWriteLockDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(ReadWriteLockDemo.class);
+
     public static void main(String[] args) throws InterruptedException {
 
         SharedData sharedData = new SharedData();
@@ -52,6 +57,6 @@ public class ReadWriteLockDemo {
         for (Thread t : threads) {
             t.join();
         }
-        System.out.println("Fin du traitement");
+        log.info("Fin du traitement");
     }
 }

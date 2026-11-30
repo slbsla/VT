@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.executor.etape2_callablefuture;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -37,6 +40,8 @@ import java.util.concurrent.Future;
  */
 public class CallableFutureDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(CallableFutureDemo.class);
+
     public static void main(String[] args) throws Exception {
 
         ExecutorService executor = Executors.newFixedThreadPool(3);
@@ -63,10 +68,10 @@ public class CallableFutureDemo {
             Future<Integer> future3 = executor.submit(task3);
 
             // get() bloque le thread principal jusqu'à ce que le résultat soit prêt (~2 s)
-            System.out.println("Résultat : " + future1.get());
-            System.out.println("Résultat : " + future2.get());
-            System.out.println("Résultat : " + future3.get()) ;
-            System.out.println("terminé  ");
+            log.info("Résultat : {}", future1.get());
+            log.info("Résultat : {}", future2.get());
+            log.info("Résultat : {}", future3.get()) ;
+            log.info("terminé  ");
 
             // ---------------------------------------------------------------
             // invokeAll : soumettre toute une collection de tâches en un seul appel.
@@ -78,10 +83,10 @@ public class CallableFutureDemo {
             long elapsed = System.currentTimeMillis() - start;
 
             // Tâches de 1 s, 2 s et 3 s lancées en parallèle : on attend la plus longue (~3 s), pas la somme (6 s)
-            System.out.println("invokeAll terminé après ~" + elapsed + " ms");
+            log.info("invokeAll terminé après ~{} ms", elapsed);
             for (Future<Integer> future : futures) {
                 // isDone() vaut true pour tous : invokeAll a déjà attendu
-                System.out.println("Résultat : " + future.get() + " (terminé : " + future.isDone() + ")");
+                log.info("Résultat : {} (terminé : {})", future.get(), future.isDone());
             }
 
         } finally {

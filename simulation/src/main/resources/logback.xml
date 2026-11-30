@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <!-- heure [thread] niveau classe - message
+                 exec:java nomme le thread principal « package.Classe.main() » : on affiche seulement « main » -->
+            <pattern>%d{HH:mm:ss.SSS} [%replace(%thread){'^.*\.main\(\)$', 'main'}] %-5level %logger{0} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

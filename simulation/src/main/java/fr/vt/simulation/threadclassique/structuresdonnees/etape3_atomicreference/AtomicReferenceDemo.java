@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.structuresdonnees.etape3_atomicreference;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -30,6 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class AtomicReferenceDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(AtomicReferenceDemo.class);
+
     private static String valeur = "A";
 
     private static AtomicReference<String> statut = new AtomicReference<>("EN_ATTENTE");
@@ -43,18 +48,18 @@ public class AtomicReferenceDemo {
         ta.join();
         tb.join();
 
-        System.out.println(valeur); // Affiche "B" ou "C" (selon quel thread écrit en dernier - Race condition)
+        log.info("{}", valeur); // Affiche "B" ou "C" (selon quel thread écrit en dernier - Race condition)
         // Le résultat final dépend de l'ordre imprévisible :
         // les deux threads ont modifié la variable, et la dernière valeur écrite est affichée
 
         Thread t1 = new Thread(() -> {
             boolean success = statut.compareAndSet("EN_ATTENTE", "VALIDE");
-            System.out.println("Thread 1 : " + success);
+            log.info("Thread 1 : {}", success);
         });
 
         Thread t2 = new Thread(() -> {
             boolean success = statut.compareAndSet("EN_ATTENTE", "REFUSE");
-            System.out.println("Thread 2 : " + success);
+            log.info("Thread 2 : {}", success);
         });
 
         t1.start();
@@ -63,7 +68,7 @@ public class AtomicReferenceDemo {
         t1.join();
         t2.join();
 
-        System.out.println("Statut final : " + statut.get()); // --> Affiche "VALIDE" ou "REFUSE" (selon quel thread gagne la compétition du CAS)
+        log.info("Statut final : {}", statut.get()); // --> Affiche "VALIDE" ou "REFUSE" (selon quel thread gagne la compétition du CAS)
         // Un des deux threads ne peut pas modifier la variable.
     }
 }

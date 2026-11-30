@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape0_race;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import fr.vt.simulation.threadclassique.synchroniseurs.etape2_synchronized.SynchronizedCounterDemo;
 
 /**
@@ -27,6 +30,8 @@ import fr.vt.simulation.threadclassique.synchroniseurs.etape2_synchronized.Synch
  */
 public class RaceConditionDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(RaceConditionDemo.class);
+
     // Assez d'itérations pour que les threads s'entrelacent vraiment
     // (avec 1 000, le premier thread finit souvent avant que le second démarre).
     private static final int ITERATIONS = 1_000_000;
@@ -50,6 +55,6 @@ public class RaceConditionDemo {
         t1.join();
         t2.join();
 
-        System.out.println("Attendu = " + (2 * ITERATIONS) + ", obtenu = " + counter);
+        log.info("Attendu = {}, obtenu = {}", 2 * ITERATIONS, counter);
     }
 }

@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.deadlock.etape2_lockordering;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Démo correction du deadlock par ordre global des verrous : quel que soit le sens du virement,
  * on verrouille toujours le compte d'identifiant le plus petit en premier.
@@ -27,6 +30,8 @@ package fr.vt.simulation.threadclassique.deadlock.etape2_lockordering;
  */
 public class LockOrderingDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(LockOrderingDemo.class);
+
     private static final int TRANSFERS = 10_000;
 
     public static void main(String[] args) throws InterruptedException {
@@ -51,10 +56,9 @@ public class LockOrderingDemo {
         t2.join();
         long ms = (System.nanoTime() - start) / 1_000_000;
 
-        System.out.println((2 * TRANSFERS) + " virements terminés en " + ms + " ms");
+        log.info("{} virements terminés en {} ms", 2 * TRANSFERS, ms);
         // join() garantit que main voit les dernières écritures des deux threads (happens-before).
-        System.out.println("A = " + a.balance() + ", B = " + b.balance()
-                + ", total = " + (a.balance() + b.balance()) + " (attendu 2000)");
+        log.info("A = {}, B = {}, total = {} (attendu 2000)", a.balance(), b.balance(), a.balance() + b.balance());
     }
 
     static void transfer(Account from, Account to, int amount) {

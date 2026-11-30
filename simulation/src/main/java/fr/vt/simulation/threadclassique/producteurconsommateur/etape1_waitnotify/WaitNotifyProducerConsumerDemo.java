@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotify;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Démo producteur / consommateur "à la main" avec {@code wait()} et {@code notifyAll()}.
  *
@@ -31,6 +34,8 @@ package fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotif
  */
 public class WaitNotifyProducerConsumerDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(WaitNotifyProducerConsumerDemo.class);
+
     private static final int ELEMENTS = 10;
 
     public static void main(String[] args) throws InterruptedException {
@@ -46,6 +51,6 @@ public class WaitNotifyProducerConsumerDemo {
         producer.join();
         consumer.join();
 
-        System.out.println("Application terminée");
+        log.info("Application terminée");
     }
 }

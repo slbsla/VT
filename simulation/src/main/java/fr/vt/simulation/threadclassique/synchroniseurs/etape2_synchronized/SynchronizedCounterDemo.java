@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape2_synchronized;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Démo synchronized : le compteur de {@code RaceConditionDemo}, protégé par une méthode {@code synchronized}.
  *
@@ -21,6 +24,8 @@ package fr.vt.simulation.threadclassique.synchroniseurs.etape2_synchronized;
  * Lancer : {@code mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.synchroniseurs.etape2_synchronized.SynchronizedCounterDemo}
  */
 public class SynchronizedCounterDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(SynchronizedCounterDemo.class);
 
     private static final int ITERATIONS = 1_000_000;
 
@@ -47,6 +52,6 @@ public class SynchronizedCounterDemo {
         t1.join();
         t2.join();
 
-        System.out.println("Attendu = " + (2 * ITERATIONS) + ", obtenu = " + counter);
+        log.info("Attendu = {}, obtenu = {}", 2 * ITERATIONS, counter);
     }
 }

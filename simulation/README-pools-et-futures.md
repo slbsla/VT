@@ -142,7 +142,7 @@ Les threads du pool commun sont des threads **daemon** : la JVM ne les attend pa
 ### Astuces
 - Fournir son propre pool : `runAsync(tâche, executor)`.
 - Enchaîner : `.thenRun(() -> ...)` s'exécute quand la tâche est finie.
-- Les quatre `println` identiques de la démo s'exécutent **dans l'ordre, dans le même thread** : seule la tâche entière est asynchrone par rapport à `main`.
+- Les quatre `log.info` identiques de la démo s'exécutent **dans l'ordre, dans le même thread** : seule la tâche entière est asynchrone par rapport à `main`.
 
 ### Bonnes pratiques
 - Ne **pas** mettre de tâche bloquante (sleep, I/O) dans le pool commun : elle prive les autres du pool. Utiliser un executor dédié.

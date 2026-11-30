@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotify;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.LinkedList;
 import java.util.Queue;
 
@@ -14,6 +17,8 @@ import java.util.Queue;
  */
 class BoundedBuffer {
 
+    private static final Logger log = LoggerFactory.getLogger(BoundedBuffer.class);
+
     private static final int CAPACITY = 5;
 
     private final Queue<Integer> queue = new LinkedList<>();
@@ -23,11 +28,11 @@ class BoundedBuffer {
         // while et non if : au réveil, la condition peut être redevenue fausse
         // (autre thread passé avant, ou réveil intempestif)
         while (queue.size() == CAPACITY) {
-            System.out.println("Buffer plein : producteur en attente");
+            log.info("Buffer plein : producteur en attente");
             wait(); // relâche le verrou et dort jusqu'à un notify
         }
         queue.add(value);
-        System.out.println("Produit : " + value);
+        log.info("Produit : {}", value);
         // Réveille le consommateur qui attend peut-être un élément
         notifyAll();
     }
@@ -35,11 +40,11 @@ class BoundedBuffer {
     synchronized int consume() throws InterruptedException {
 
         while (queue.isEmpty()) {
-            System.out.println("Buffer vide : consommateur en attente");
+            log.info("Buffer vide : consommateur en attente");
             wait();
         }
         int value = queue.poll();
-        System.out.println("Consommé : " + value);
+        log.info("Consommé : {}", value);
         // Réveille le producteur qui attend peut-être une place libre
         notifyAll();
         return value;

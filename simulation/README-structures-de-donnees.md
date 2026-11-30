@@ -187,7 +187,7 @@ Les threads n'écrivent pas la même clé, mais ils partagent la **structure int
 ### Astuces
 - Pour compter : `merge(clé, 1, Integer::sum)`. Pour un compteur très disputé, `LongAdder` en valeur : `map.computeIfAbsent(k, x -> new LongAdder()).increment()`.
 - Pour initialiser paresseusement : `computeIfAbsent(clé, k -> créer())`.
-- Pourquoi la démo marche : beaucoup d'opérations (100 000 par thread) et **aucun `println`** dans la boucle. Avec peu d'opérations, un thread finit avant que l'autre démarre. Un `println` est synchronisé et ralentit tellement les threads qu'ils ne se chevauchent presque plus.
+- Pourquoi la démo marche : beaucoup d'opérations (100 000 par thread) et **aucun affichage** (`println` ou log) dans la boucle. Avec peu d'opérations, un thread finit avant que l'autre démarre. Un affichage utilise un verrou et ralentit tellement les threads qu'ils ne se chevauchent presque plus.
 - Une démo sans perte de données ne prouve pas que le code est correct : une race condition est probabiliste.
 
 ### Bonnes pratiques

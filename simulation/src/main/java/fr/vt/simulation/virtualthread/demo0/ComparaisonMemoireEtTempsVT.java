@@ -1,5 +1,8 @@
 package fr.vt.simulation.virtualthread.demo0;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.ThreadMXBean;
@@ -17,24 +20,26 @@ import java.util.concurrent.Executors;
  */
 public class ComparaisonMemoireEtTempsVT {
 
+    private static final Logger log = LoggerFactory.getLogger(ComparaisonMemoireEtTempsVT.class);
+
     private static final int NB_TACHES = 10_000;
     private static final long ATTENTE_RESEAU_MS = 200;
 
     public static void main(String[] args) throws InterruptedException {
 
-        System.out.println("=== 1. Pool classique limité (200 threads OS) ===");
+        log.info("=== 1. Pool classique limité (200 threads OS) ===");
         tester("FixedThreadPool(200)", Executors.newFixedThreadPool(200));
 
         System.gc();
         Thread.sleep(500);
 
-        System.out.println("\n=== 2. Virtual Threads (10 000 virtual threads) ===");
+        log.info("=== 2. Virtual Threads (10 000 virtual threads) ===");
         tester("VirtualThreads", Executors.newVirtualThreadPerTaskExecutor());
 
         System.gc();
         Thread.sleep(500);
 
-        System.out.println("\n=== 3. Threads OS illimités (CachedThreadPool - ATTENTION RAM) ===");
+        log.info("=== 3. Threads OS illimités (CachedThreadPool - ATTENTION RAM) ===");
         // Essaie de créer 10 000 threads OS réels !
         tester("CachedThreadPool (OS)", Executors.newCachedThreadPool());
     }
@@ -66,10 +71,10 @@ public class ComparaisonMemoireEtTempsVT {
         long memoireApres = getMemoireUtiliseeMo(memoryBean);
         int picThreadsOS = threadBean.getPeakThreadCount();
 
-        System.out.printf("[%s]%n", nom);
-        System.out.printf("  -> Temps total      : %d ms%n", dureeMs);
-        System.out.printf("  -> Pic Threads OS   : %d threads%n", picThreadsOS);
-        System.out.printf("  -> Mémoire Heap     : %d Mo -> %d Mo%n", memoireAvant, memoireApres);
+        log.info("[{}]", nom);
+        log.info("  -> Temps total      : {} ms", dureeMs);
+        log.info("  -> Pic Threads OS   : {} threads", picThreadsOS);
+        log.info("  -> Mémoire Heap     : {} Mo -> {} Mo", memoireAvant, memoireApres);
     }
 
     private static long getMemoireUtiliseeMo(MemoryMXBean memoryBean) {

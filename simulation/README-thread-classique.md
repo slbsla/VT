@@ -21,6 +21,18 @@ mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.<pack
 
 Convention : les sous-packages d'un parcours s'appellent `etapeN_nom`, numérotés dans l'ordre d'apprentissage conseillé.
 
+### Lire les logs
+
+Les démos utilisent **SLF4J + Logback** (format dans `src/main/resources/logback.xml`). Chaque ligne indique l'heure, le thread, le niveau, la classe et le message :
+
+```
+16:18:28.109 [Thread-8] INFO  SemaphoreParkingDemo - Voiture 8 entre dans le parking
+```
+
+- Les exemples de sortie des Javadoc et des fiches montrent **seulement le message**, sans ce préfixe.
+- **L'ordre des lignes ne prouve pas l'ordre des opérations** : un thread peut être interrompu par un autre entre son action et son log. Une ligne peut même s'afficher après une autre dont l'heure est plus tardive.
+- Pas de log dans une boucle mesurée ou une démo de race condition : il utilise un verrou, ralentit les threads et peut masquer le problème.
+
 ---
 
 ## Parcours conseillé

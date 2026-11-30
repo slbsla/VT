@@ -48,7 +48,7 @@ Avec 1 000 itérations, le premier thread finit souvent avant que le second dém
 ### Limites
 - C'est **probabiliste** : un résultat exact sur une exécution ne prouve pas que le code est correct.
 - Le résultat dépend de la machine, du nombre de cœurs et de la charge : sur certaines machines, l'écart est plus faible.
-- Un `println` dans la boucle changerait le comportement (il est synchronisé et ralentit tellement les threads qu'ils s'entrelacent moins).
+- Un affichage (`println` ou log) dans la boucle changerait le comportement (il utilise un verrou et ralentit tellement les threads qu'ils s'entrelacent moins).
 
 ### Astuces
 - Si le résultat est exact par hasard, augmenter le nombre d'itérations.

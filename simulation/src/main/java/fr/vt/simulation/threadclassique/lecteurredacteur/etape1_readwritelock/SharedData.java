@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape1_readwritelock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -13,6 +16,8 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  */
 class SharedData {
 
+    private static final Logger log = LoggerFactory.getLogger(SharedData.class);
+
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
     private String data = "Valeur initiale";
@@ -22,7 +27,7 @@ class SharedData {
         // seulement si un rédacteur détient le verrou d'écriture
         lock.readLock().lock();
         try {
-            System.out.println(Thread.currentThread().getName() + " lit : " + data);
+            log.info("{} lit : {}", Thread.currentThread().getName(), data);
             Thread.sleep(1000); // lecture longue simulée : on voit les lectures se chevaucher
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -35,7 +40,7 @@ class SharedData {
         // Verrou exclusif : attend que tous les lecteurs et rédacteurs en cours aient terminé
         lock.writeLock().lock();
         try {
-            System.out.println(Thread.currentThread().getName() + " écrit : " + newData);
+            log.info("{} écrit : {}", Thread.currentThread().getName(), newData);
             data = newData;
             Thread.sleep(1000);
         } catch (InterruptedException e) {

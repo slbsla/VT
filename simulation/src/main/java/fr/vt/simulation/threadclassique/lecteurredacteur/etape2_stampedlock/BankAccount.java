@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape2_stampedlock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.locks.StampedLock;
 
 /**
@@ -12,6 +15,8 @@ import java.util.concurrent.locks.StampedLock;
  * Sortie : {@code getBalanceOptimistic()} et {@code getBalance()} renvoient le solde ; chaque dépôt est affiché.
  */
 class BankAccount {
+
+    private static final Logger log = LoggerFactory.getLogger(BankAccount.class);
 
     private final StampedLock lock = new StampedLock();
 
@@ -52,8 +57,7 @@ class BankAccount {
         long stamp = lock.writeLock();
         try {
             balance += amount;
-            System.out.println(Thread.currentThread().getName()
-                    + " dépôt : " + amount + " | Solde : " + balance);
+            log.info("{} dépôt : {} | Solde : {}", Thread.currentThread().getName(), amount, balance);
         } finally {
             lock.unlockWrite(stamp);
         }

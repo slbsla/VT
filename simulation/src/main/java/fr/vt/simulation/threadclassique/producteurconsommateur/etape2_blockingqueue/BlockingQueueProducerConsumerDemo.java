@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape2_blockingqueue;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
@@ -35,6 +38,8 @@ import java.util.concurrent.BlockingQueue;
  */
 public class BlockingQueueProducerConsumerDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(BlockingQueueProducerConsumerDemo.class);
+
     /** Signal de fin envoyé par le producteur. */
     static final int POISON_PILL = -1;
 
@@ -52,6 +57,6 @@ public class BlockingQueueProducerConsumerDemo {
         producer.join();
         consumer.join();
 
-        System.out.println("Application terminée");
+        log.info("Application terminée");
     }
 }

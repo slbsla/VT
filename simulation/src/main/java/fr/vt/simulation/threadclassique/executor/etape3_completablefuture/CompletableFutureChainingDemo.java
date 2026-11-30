@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.executor.etape3_completablefuture;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -39,6 +42,8 @@ import java.util.concurrent.CompletableFuture;
  */
 public class CompletableFutureChainingDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(CompletableFutureChainingDemo.class);
+
     public static void main(String[] args) {
 
         // La chaîne décrit les étapes ; chacune démarre quand la précédente est finie :
@@ -50,10 +55,10 @@ public class CompletableFutureChainingDemo {
                 .supplyAsync(() -> produceValue())
                 .thenApply(x -> doubleValue(x))
                 .thenAccept(x -> print("thenAccept  ", x))
-                .thenRun(() -> System.out.println("thenRun      : chaîne terminée"));
+                .thenRun(() -> log.info("thenRun      : chaîne terminée"));
 
         // La chaîne tourne en arrière-plan : main n'est pas bloqué
-        System.out.println("Thread principal : continue sans attendre");
+        log.info("Thread principal : continue sans attendre");
         // Seul point d'attente : sans lui la JVM pourrait s'arrêter avant la fin (threads du pool commun daemon)
         future.join();
     }
@@ -84,7 +89,7 @@ public class CompletableFutureChainingDemo {
 
     /** Affiche une étape avec le nom du thread qui l'exécute. */
     private static void print(String step, int value) {
-        System.out.println(step + ": " + value + " [" + Thread.currentThread().getName() + "]");
+        log.info("{}: {} [{}]", step, value, Thread.currentThread().getName());
     }
 
     /** Simule un calcul long. */

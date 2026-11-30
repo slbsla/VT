@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape2_stampedlock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 
 /**
@@ -31,6 +34,8 @@ import java.util.List;
  */
 public class StampedLockDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(StampedLockDemo.class);
+
     public static void main(String[] args) throws InterruptedException {
         BankAccount account = new BankAccount();
 
@@ -49,6 +54,6 @@ public class StampedLockDemo {
         for (Thread t : threads) {
             t.join();
         }
-        System.out.println("Solde final : " + account.getBalance());
+        log.info("Solde final : {}", account.getBalance());
     }
 }

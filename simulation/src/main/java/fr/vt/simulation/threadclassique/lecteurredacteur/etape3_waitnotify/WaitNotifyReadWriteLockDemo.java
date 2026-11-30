@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape3_waitnotify;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 
 /**
@@ -10,6 +13,8 @@ import java.util.List;
  * Lancer : {@code mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.lecteurredacteur.etape3_waitnotify.WaitNotifyReadWriteLockDemo}
  */
 public class WaitNotifyReadWriteLockDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(WaitNotifyReadWriteLockDemo.class);
 
     public static void main(String[] args) throws InterruptedException {
         SharedData sharedData = new SharedData();
@@ -27,6 +32,6 @@ public class WaitNotifyReadWriteLockDemo {
         for (Thread t : threads) {
             t.join();
         }
-        System.out.println("Version finale : " + sharedData.version() + " (attendu : 6)");
+        log.info("Version finale : {} (attendu : 6)", sharedData.version());
     }
 }

@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape1_semaphore;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.Semaphore;
 
 /**
@@ -33,6 +36,8 @@ import java.util.concurrent.Semaphore;
  */
 public class SemaphoreParkingDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(SemaphoreParkingDemo.class);
+
     private static final int PLACES = 3;
     private static final int VOITURES = 10;
 
@@ -46,14 +51,14 @@ public class SemaphoreParkingDemo {
 
             new Thread(() -> {
                 try {
-                    System.out.println("Voiture " + carId + " attend une place");
+                    log.info("Voiture {} attend une place", carId);
 
                     // Prend un permis, ou bloque tant qu'aucune place n'est libre
                     parking.acquire();
                     try {
-                        System.out.println("Voiture " + carId + " entre dans le parking");
+                        log.info("Voiture {} entre dans le parking", carId);
                         Thread.sleep(2000); // stationnement
-                        System.out.println("Voiture " + carId + " quitte le parking");
+                        log.info("Voiture {} quitte le parking", carId);
                     } finally {
                         // Rendre le permis dans finally : sinon une exception ferait perdre une place
                         parking.release();

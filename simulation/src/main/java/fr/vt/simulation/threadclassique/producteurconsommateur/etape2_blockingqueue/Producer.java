@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape2_blockingqueue;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.BlockingQueue;
 
 /**
@@ -13,6 +16,8 @@ import java.util.concurrent.BlockingQueue;
  */
 class Producer extends Thread {
 
+    private static final Logger log = LoggerFactory.getLogger(Producer.class);
+
     private final BlockingQueue<Integer> queue;
 
     Producer(BlockingQueue<Integer> queue) {
@@ -25,12 +30,12 @@ class Producer extends Thread {
             for (int i = 1; i <= 10; i++) {
                 // put() bloque si la file est pleine : c'est la contre-pression
                 queue.put(i);
-                System.out.println("Producteur : élément produit = " + i);
+                log.info("Producteur : élément produit = {}", i);
                 Thread.sleep(500);
             }
             // Valeur spéciale qui indique au consommateur qu'il n'y aura plus rien
             queue.put(BlockingQueueProducerConsumerDemo.POISON_PILL);
-            System.out.println("Producteur : terminé");
+            log.info("Producteur : terminé");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

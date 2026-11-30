@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.structuresdonnees.etape4_concurrenthashmap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,12 +31,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * Pourquoi une version plus simple ne montre rien : si chaque thread réécrit toujours la même clé
  * ("A" pour l'un, "B" pour l'autre), la map ne contient que 2 entrées, ne se redimensionne jamais
  * et aucune mise à jour ne peut se perdre. Les deux maps donnent alors le même résultat.
- * Les System.out.println dans les boucles masquent aussi le problème : println est synchronisé
+ * Un affichage (println ou log) dans les boucles masque aussi le problème : il utilise un verrou
  * et ralentit tellement les threads qu'ils ne s'entrelacent presque plus.
  *
  * Lancer : {@code mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.structuresdonnees.etape4_concurrenthashmap.ConcurrentHashMapDemo}
  */
 public class ConcurrentHashMapDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(ConcurrentHashMapDemo.class);
 
     // Nombre d'insertions faites par CHAQUE thread.
     // Il en faut beaucoup : avec quelques dizaines, un thread finit avant que l'autre démarre
@@ -44,9 +49,9 @@ public class ConcurrentHashMapDemo {
     private static final int EXPECTED = 2 * PER_THREAD;
 
     public static void main(String[] args) throws InterruptedException {
-        System.out.println("Insertion de clés différentes (attendu : " + EXPECTED + " clés)");
-        System.out.println("   HashMap           : " + insertTo(new HashMap<>()) + " clés");
-        System.out.println("   ConcurrentHashMap : " + insertTo(new ConcurrentHashMap<>()) + " clés");
+        log.info("Insertion de clés différentes (attendu : {} clés)", EXPECTED);
+        log.info("   HashMap           : {} clés", insertTo(new HashMap<>()));
+        log.info("   ConcurrentHashMap : {} clés", insertTo(new ConcurrentHashMap<>()));
     }
 
     /**

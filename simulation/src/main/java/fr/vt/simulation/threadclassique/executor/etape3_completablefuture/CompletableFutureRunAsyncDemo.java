@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.executor.etape3_completablefuture;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -28,21 +31,23 @@ import java.util.concurrent.CompletableFuture;
  */
 public class CompletableFutureRunAsyncDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(CompletableFutureRunAsyncDemo.class);
+
     public static void main(String[] args) {
         // Sans executor fourni, la tâche s'exécute dans le ForkJoinPool commun
         // (affiche "ForkJoinPool.commonPool-worker-N")
         CompletableFuture<Void> future = CompletableFuture.runAsync(
                 () ->
                 {
-                System.out.println("Exécution dans : " + Thread.currentThread().getName());
-                System.out.println("Exécution dans : " + Thread.currentThread().getName());
-                System.out.println("Exécution dans : " + Thread.currentThread().getName());
-                System.out.println("Exécution dans : " + Thread.currentThread().getName());
+                log.info("Exécution dans : {}", Thread.currentThread().getName());
+                log.info("Exécution dans : {}", Thread.currentThread().getName());
+                log.info("Exécution dans : {}", Thread.currentThread().getName());
+                log.info("Exécution dans : {}", Thread.currentThread().getName());
                 }
         );
 
         // Le thread principal continue sans attendre : cette ligne peut s'afficher en premier
-        System.out.println("Thread principal");
+        log.info("Thread principal");
 
         // Attendre la fin : les threads du pool commun sont daemon,
         // la JVM pourrait s'arrêter avant que la tâche ne s'exécute

@@ -1,10 +1,15 @@
 package fr.vt.simulation.threadclassique.producteurconsommateur.etape3_filemaison;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.List;
 
 
 class Consumer extends Thread {
+
+    private static final Logger log = LoggerFactory.getLogger(Consumer.class);
 
     private final MyBlockingQueue<Integer> queue;
 
@@ -21,10 +26,10 @@ class Consumer extends Thread {
             Integer value;
             while ((value = queue.take()) != null) {
                 received.add(value);
-                System.out.println(getName() + " : consommé " + value);
+                log.info("{} : consommé {}", getName(), value);
                 Thread.sleep(300);
             }
-            System.out.println(getName() + " : terminé (file fermée et vide)");
+            log.info("{} : terminé (file fermée et vide)", getName());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

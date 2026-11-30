@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.synchroniseurs.etape3_countdownlatch;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -29,6 +32,8 @@ import java.util.concurrent.CountDownLatch;
  */
 public class CountDownLatchDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(CountDownLatchDemo.class);
+
     private static final int WORKERS = 3;
 
     public static void main(String[] args) throws InterruptedException {
@@ -47,18 +52,18 @@ public class CountDownLatchDemo {
                 }
                 // On affiche AVANT countDown() : après le dernier countDown(), main est libéré
                 // et son message pourrait s'intercaler avant celui de l'ouvrier
-                System.out.println("Ouvrier " + id + " a terminé");
+                log.info("Ouvrier {} a terminé", id);
 
                 // countDown() décrémente le compteur et ne bloque jamais l'ouvrier
                 latch.countDown();
             }).start();
         }
 
-        System.out.println("main attend les " + WORKERS + " ouvriers...");
+        log.info("main attend les {} ouvriers...", WORKERS);
 
         // await() bloque main jusqu'à ce que le compteur atteigne 0
         latch.await();
 
-        System.out.println("main libéré : tous les ouvriers ont fini");
+        log.info("main libéré : tous les ouvriers ont fini");
     }
 }

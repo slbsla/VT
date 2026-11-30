@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.lecteurredacteur.etape2_stampedlock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Thread lecteur de la démo StampedLock.
  *
@@ -11,6 +14,8 @@ package fr.vt.simulation.threadclassique.lecteurredacteur.etape2_stampedlock;
  */
 class BalanceReader extends Thread {
 
+    private static final Logger log = LoggerFactory.getLogger(BalanceReader.class);
+
     private final BankAccount account;
 
     BalanceReader(BankAccount account, String name) {
@@ -21,7 +26,7 @@ class BalanceReader extends Thread {
     @Override
     public void run() {
         for (int i = 0; i < 5; i++) {
-            System.out.println(getName() + " consulte le solde : " + account.getBalanceOptimistic());
+            log.info("{} consulte le solde : {}", getName(), account.getBalanceOptimistic());
         }
     }
 }

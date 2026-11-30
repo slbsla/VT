@@ -1,5 +1,8 @@
 package fr.vt.simulation.virtualthread.demo0;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -7,6 +10,8 @@ import java.util.concurrent.ThreadFactory;
 import java.util.stream.IntStream;
 
 public class APICreation {
+
+    private static final Logger log = LoggerFactory.getLogger(APICreation.class);
 
     public static void main(String[] args) {
 
@@ -31,7 +36,7 @@ public class APICreation {
         // Test
         boolean v = Thread.currentThread().isVirtual();
 
-        System.out.println("hi");
+        log.info("hi");
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             IntStream.range(0, 100_000).forEach(i ->
                     executor.submit(() -> {
@@ -40,7 +45,7 @@ public class APICreation {
                             }
                     ));
         }
-        System.out.println("ih");
+        log.info("ih");
 
 // Environ 1 seconde au total. Avec un pool fixe de 200 threads : environ 500 secondes.
 

@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.deadlock.etape3_trylock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -44,6 +47,8 @@ import java.util.concurrent.TimeUnit;
  */
 public class TryLockDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(TryLockDemo.class);
+
     private static final int TRANSFERS = 5;
     private static final int AMOUNT = 100;
     private static final long LOCK_TIMEOUT_MS = 50;
@@ -63,10 +68,9 @@ public class TryLockDemo {
         t1.join();
         t2.join();
 
-        System.out.println("Tous les virements sont terminés en " + (attempts[0] + attempts[1])
-                + " tentatives (" + (2 * TRANSFERS) + " virements)");
-        System.out.println("A = " + a.balance() + ", B = " + b.balance()
-                + ", total = " + (a.balance() + b.balance()) + " (attendu 2000)");
+        log.info("Tous les virements sont terminés en {} tentatives ({} virements)",
+                attempts[0] + attempts[1], 2 * TRANSFERS);
+        log.info("A = {}, B = {}, total = {} (attendu 2000)", a.balance(), b.balance(), a.balance() + b.balance());
     }
 
     // Renvoie le nombre total de tentatives faites par ce thread.
@@ -85,8 +89,7 @@ public class TryLockDemo {
                     }
                 }
                 total += attempt;
-                System.out.println("[" + Thread.currentThread().getName() + "] virement " + i
-                        + " effectué (tentative " + attempt + ")");
+                log.info("[{}] virement {} effectué (tentative {})", Thread.currentThread().getName(), i, attempt);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -99,7 +102,7 @@ public class TryLockDemo {
         String me = Thread.currentThread().getName();
         // tryLock(délai) : attend au plus LOCK_TIMEOUT_MS, puis abandonne au lieu de bloquer pour toujours.
         if (!from.lock().tryLock(LOCK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            System.out.println("[" + me + "] échec sur " + from + ", je réessaie");
+            log.info("[{}] échec sur {}, je réessaie", me, from);
             return false;
         }
         try {
@@ -107,7 +110,7 @@ public class TryLockDemo {
             Thread.sleep(20);
             if (!to.lock().tryLock(LOCK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 // On rend le premier verrou (dans le finally) : c'est ce qui casse « détention et attente ».
-                System.out.println("[" + me + "] échec sur " + to + ", je relâche " + from + " et je réessaie");
+                log.info("[{}] échec sur {}, je relâche {} et je réessaie", me, to, from);
                 return false;
             }
             try {

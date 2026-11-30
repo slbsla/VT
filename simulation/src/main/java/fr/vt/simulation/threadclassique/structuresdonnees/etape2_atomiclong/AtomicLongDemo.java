@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.structuresdonnees.etape2_atomiclong;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -34,12 +37,14 @@ import java.util.concurrent.atomic.LongAdder;
  */
 public class AtomicLongDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(AtomicLongDemo.class);
+
     private static final int THREADS = 8;
     private static final int PER_THREAD = 2_000_000;
     private static final int TRIALS = 3;
 
     public static void main(String[] args) throws InterruptedException {
-        System.out.println(THREADS + " threads x " + PER_THREAD + " incréments, attendu = " + (long) THREADS * PER_THREAD);
+        log.info("{} threads x {} incréments, attendu = {}", THREADS, PER_THREAD, (long) THREADS * PER_THREAD);
 
         for (int trial = 1; trial <= TRIALS; trial++) {
             // AtomicLong : une seule valeur partagée, chaque incrément est un CAS sur la même case mémoire.
@@ -52,8 +57,8 @@ public class AtomicLongDemo {
 
             // get() est exact à tout instant ; sum() additionne les cellules et n'est exact
             // qu'une fois les écritures terminées (ici, après les join()).
-            System.out.println("Essai " + trial + " : AtomicLong = " + atomic.get() + " en " + atomicMs + " ms"
-                    + " | LongAdder = " + adder.sum() + " en " + adderMs + " ms");
+            log.info("Essai {} : AtomicLong = {} en {} ms | LongAdder = {} en {} ms",
+                    trial, atomic.get(), atomicMs, adder.sum(), adderMs);
         }
     }
 

@@ -1,5 +1,8 @@
 package fr.vt.simulation.threadclassique.executor.etape1_pool;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -27,6 +30,8 @@ import java.util.concurrent.Executors;
  */
 public class FixedThreadPoolDemo {
 
+    private static final Logger log = LoggerFactory.getLogger(FixedThreadPoolDemo.class);
+
     public static void main(String[] args) {
 
         ExecutorService executor = Executors.newFixedThreadPool(3);
@@ -36,7 +41,7 @@ public class FixedThreadPoolDemo {
                 int taskId = i;
                 executor.submit(
                         () ->
-                        System.out.println("Tâche " + taskId + " exécutée par : " + Thread.currentThread().getName())
+                        log.info("Tâche {} exécutée par : {}", taskId, Thread.currentThread().getName())
                 );
             }
         } finally {
