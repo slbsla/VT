@@ -25,7 +25,7 @@ package fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotif
  *
  * À observer : le consommateur étant deux fois plus lent, les "Produit" prennent de l'avance. Les 10 valeurs sont consommées dans l'ordre, aucune n'est perdue.
  *
- * Voir aussi : {@code producteurconsommateur.etape2_blockingqueue} (même problème avec une BlockingQueue).
+ * Voir aussi : {@code producteurconsommateur.etape2_blockingqueue} (même problème avec une BlockingQueue) et {@code producteurconsommateur.etape3_filemaison} (file maison avec close()).
  *
  * Lancer : {@code mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.producteurconsommateur.etape1_waitnotify.WaitNotifyProducerConsumerDemo}
  */
