@@ -2,17 +2,16 @@
 
 Package racine : `fr.vt.simulation.threadclassique`
 
-Ce document résume les sept fiches de révision du projet et donne un **ordre d'apprentissage global**. Chaque section dit : le problème, les outils, ce qu'il faut retenir, et renvoie à la fiche détaillée.
+Ce document résume les six fiches de révision du projet et donne un **ordre d'apprentissage global**. Chaque section dit : le problème, les outils, ce qu'il faut retenir, et renvoie à la fiche détaillée.
 
 | Thème | Package | Fiche détaillée |
 |---|---|---|
-| Synchronisation (race condition, `synchronized`, synchroniseurs) | `synchroniseurs.*` (de `etape0_race` à `etape5_exchanger`) | [`README-synchroniseurs.md`](README-synchroniseurs.md) |
+| Synchronisation (race condition, `synchronized`, synchroniseurs) | `synchroniseurs.*` (de `etape0_race` à `etape6_mysemaphore`) | [`README-synchroniseurs.md`](README-synchroniseurs.md) |
 | Deadlock (détection, ordre global, `tryLock`) | `deadlock.*` (de `etape1_deadlock` à `etape3_trylock`) | [`README-deadlock.md`](README-deadlock.md) |
 | Structures de données thread-safe | `structuresdonnees.*` | [`README-structures-de-donnees.md`](README-structures-de-donnees.md) |
 | Pools de threads et futures | `executor.*` | [`README-pools-et-futures.md`](README-pools-et-futures.md) |
 | Producteur / consommateur | `producteurconsommateur.*` | [`README-producteur-consommateur.md`](README-producteur-consommateur.md) |
 | Lecteurs / rédacteurs | `lecteurredacteur.*` | [`README-lecteur-redacteur.md`](README-lecteur-redacteur.md) |
-| Réimplémenter les outils (bibliothèque maison) | `mylib` + `mylib.etapeN_*` | [`README-mylib.md`](README-mylib.md) |
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -28,13 +27,12 @@ Convention : les sous-packages d'un parcours s'appellent `etapeN_nom`, numérot�
 
 | Ordre | Partie | Pourquoi à cette place |
 |---|---|---|
-| 1 | **Synchronisation** : étape 0 (race), puis étapes 1 à 5 | On commence par le **problème** (la race condition), puis les outils qui coordonnent les threads. |
+| 1 | **Synchronisation** : étape 0 (race), puis étapes 1 à 6 | On commence par le **problème** (la race condition), puis les outils qui coordonnent les threads. Enfin, on réécrit un sémaphore (l'étape 6 utilise `wait/notify`, détaillé dans la partie 5). |
 | 2 | **Deadlock** | Le revers des verrous : dès qu'un thread en prend **plusieurs**, il risque l'interblocage. On le provoque, on le détecte, puis on le corrige (ordre global, `tryLock`). |
-| 3 | **Structures de données** | Suite directe de la race condition : `AtomicInteger` la corrige sans verrou, puis le CAS sur un objet, puis `ConcurrentHashMap`. |
+| 3 | **Structures de données** | Suite directe de la race condition : `AtomicInteger` la corrige sans verrou, puis le CAS sur un objet, puis `ConcurrentHashMap`. Enfin, on réécrit soi-même un entier atomique et une file bloquante (l'étape 6 utilise `wait/notifyAll`, détaillé dans la partie 5). |
 | 4 | **Pools et futures** | Après avoir compris la coordination, on cesse de créer des threads à la main : on les confie à un pool. |
-| 5 | **Producteur / consommateur** | Premier schéma classique, d'abord à la main (`wait/notify`), puis avec une `BlockingQueue`. |
-| 6 | **Lecteurs / rédacteurs** | Schéma où les lectures dominent : verrous de lecture et d'écriture, puis lecture optimiste. |
-| 7 | **mylib** | Une fois les outils maîtrisés, on les réécrit soi-même : d'abord un entier atomique pair (verrou, sémaphore et file bloquante viendront ensuite). |
+| 5 | **Producteur / consommateur** | Premier schéma classique, d'abord à la main (`wait/notify`), puis avec une `BlockingQueue`, enfin avec une file maison que l'on peut fermer (`close()`). |
+| 6 | **Lecteurs / rédacteurs** | Schéma où les lectures dominent : verrous de lecture et d'écriture, puis lecture optimiste, enfin un verrou écrit à la main. |
 
 Pas encore couverts par une démo : tous les sujets **virtual threads**.
 
@@ -54,12 +52,14 @@ Fiche détaillée : [`README-synchroniseurs.md`](README-synchroniseurs.md)
 | 3 | `etape3_countdownlatch` | `CountDownLatchDemo` | « Attends que N événements soient faits » : sens unique, **usage unique**. |
 | 4 | `etape4_cyclicbarrier` | `CyclicBarrierDemo` | « Attendons-nous tous, puis repartons » : **réutilisable**, avec une action de barrière. |
 | 5 | `etape5_exchanger` | `ExchangerDemo` | Deux threads **s'échangent** une donnée à un point de rendez-vous. |
+| 6 | `etape6_mysemaphore` | `MySemaphoreParkingDemo` | `MySemaphore` : sémaphore maison, compteur de permis sous un verrou privé, `while (permits == 0) wait()` + `notify()`. |
 
 **À retenir**
 - `counter++` n'est **pas atomique** : sans protection, des mises à jour sont perdues, et c'est probabiliste (un test qui passe ne prouve rien).
 - `synchronized` : sûr et simple, mais bloquant, sans timeout. Verrou court, sur un objet **privé**.
 - `Semaphore.release()` toujours dans un **`finally`** ; il n'a pas de propriétaire.
 - `CountDownLatch` : un seul usage ; `countDown()` dans un `finally`. `CyclicBarrier` : réutilisable, mais un thread qui échoue **casse** la barrière.
+- Sémaphore maison : `notify()` suffit, car tous les threads attendent la même chose et chaque `release()` rend un seul permis.
 
 ---
 
@@ -95,6 +95,10 @@ Fiche détaillée : [`README-structures-de-donnees.md`](README-structures-de-don
 | 2 | `etape2_atomiclong` | `AtomicLongDemo` | `AtomicLong` vs `LongAdder` : même résultat, mais sous forte contention `LongAdder` est 5 à 10 fois plus rapide (écritures réparties sur plusieurs cellules). |
 | 3 | `etape3_atomicreference` | `AtomicReferenceDemo` | CAS sur un **objet** : `compareAndSet(attendu, nouveau)` ne réussit que pour un seul thread ; schéma lire, calculer, `compareAndSet`, recommencer en cas d'échec. |
 | 4 | `etape4_concurrenthashmap` | `ConcurrentHashMapDemo` | Une `HashMap` perd des clés même quand elles sont distinctes ; `ConcurrentHashMap` n'en perd aucune. |
+| 5 | `etape5_atomicpair` | `Demo` | `MyAtomicPairInteger` : `AtomicInteger` maison toujours **pair** (+2 par incrément), écritures `synchronized`, lecture `volatile` sans verrou. |
+| 6 | `etape6_concurrentqueue` | aucune | `MyConcurrentQueue` : `ArrayBlockingQueue` maison, tableau circulaire sous un moniteur, `while (pleine/vide) wait()` + `notifyAll()`. |
+
+Suite possible (reportée, voir `PLAN-mylib.md`) : `MyLocker` + `MyCondition`.
 
 **À retenir**
 - CAS : « écrire seulement si la valeur est toujours celle que j'ai lue, sinon recommencer ». Aucun thread n'est bloqué.
@@ -102,6 +106,8 @@ Fiche détaillée : [`README-structures-de-donnees.md`](README-structures-de-don
 - `AtomicReference` compare par **référence** (`==`) ; attention au problème **ABA**.
 - Atomique = **une seule variable**. Plusieurs variables liées demandent un verrou.
 - `ConcurrentHashMap` protège **chaque appel**, pas une séquence : jamais `get` puis `put` ; utiliser `merge`, `compute`, `putIfAbsent`.
+- Un invariant (« toujours pair ») se protège en **une seule** opération atomique : deux opérations atomiques à la suite ne sont pas atomiques. `volatile` donne la visibilité, pas l'atomicité.
+- File bloquante maison : `wait()` dans un **`while`**, `notifyAll()` (un seul moniteur pour deux conditions).
 
 ---
 
@@ -135,11 +141,13 @@ Fiche détaillée : [`README-producteur-consommateur.md`](README-producteur-cons
 |---|---|---|---|
 | 1 | `etape1_waitnotify` | `WaitNotifyProducerConsumerDemo` | Tampon borné écrit à la main : `synchronized`, `wait()`, `notifyAll()`. |
 | 2 | `etape2_blockingqueue` | `BlockingQueueProducerConsumerDemo` | `BlockingQueue` : `put()` bloque si pleine, `take()` si vide ; fin avec une *poison pill*. |
+| 3 | `etape3_filemaison` | `CustomQueueProducerConsumerDemo` | File maison `MyBlockingQueue` (`synchronized`, `wait()`, `notifyAll()`) : fin avec `close()`, sans poison pill. |
 
 **À retenir**
 - `wait()` **relâche le verrou** ; toujours dans un **`while`** (réveils intempestifs, condition redevenue fausse) ; `notifyAll()` plutôt que `notify()`.
 - File **bornée** = contre-pression automatique.
 - Une poison pill **par consommateur**. En vrai code, préférer la `BlockingQueue` au `wait/notify` écrit à la main.
+- File maison : `close()` + `notifyAll()` réveille tous les threads en attente ; `take()` renvoie `null` seulement si la file est **fermée et vide**. Fermer après la fin de **tous** les producteurs.
 
 ---
 
@@ -153,29 +161,13 @@ Fiche détaillée : [`README-lecteur-redacteur.md`](README-lecteur-redacteur.md)
 |---|---|---|---|
 | 1 | `etape1_readwritelock` | `ReadWriteLockDemo` | `ReentrantReadWriteLock` : plusieurs lecteurs **ou** un seul rédacteur. |
 | 2 | `etape2_stampedlock` | `StampedLockDemo` | `StampedLock` : **lecture optimiste** (lire sans verrou, `validate()`, sinon relire sous verrou). |
+| 3 | `etape3_waitnotify` | `WaitNotifyReadWriteLockDemo` | `MyReadWriteLock` : verrou maison (`synchronized`, `wait()`, `notifyAll()`), **priorité aux rédacteurs**. |
 
 **À retenir**
 - Pas de montée de verrou lecture vers écriture (le thread se bloque lui-même).
 - `unlock()` dans un **`finally`** : un verrou explicite n'est pas libéré automatiquement.
 - `StampedLock` : **non réentrant**, sans `Condition`, plus délicat ; rentable seulement si les écritures sont rares et si le gain est **mesuré**.
-
----
-
-## 7. mylib : réimplémenter les outils
-
-Fiche détaillée : [`README-mylib.md`](README-mylib.md)
-
-**Problème.** Savoir utiliser `Semaphore` ou `BlockingQueue` ne suffit pas en entretien : il faut savoir les **écrire**. On reconstruit chaque outil en couches, chacun reposant sur le précédent. Les méthodes sont à compléter (`TODO`), et chaque démo affiche `OK` ou `ÉCHEC`.
-
-| Étape | Package | Démo | Idée |
-|---|---|---|---|
-| 1 | `etape1_atomicpair` | `AtomicPairDemo` | `MyAtomicPairInteger` : `AtomicInteger` maison toujours **pair** (+2 par incrément), écritures `synchronized`, lecture `volatile` sans verrou. |
-
-Suite prévue (plus tard, voir `PLAN-mylib.md`) : `MyLocker`, `MySemaphore`, `MyConcurrentQueue`.
-
-**À retenir**
-- Un invariant (« toujours pair ») se protège en **une seule** opération atomique : deux opérations atomiques à la suite ne sont pas atomiques.
-- `volatile` donne la visibilité, pas l'atomicité.
+- Verrou maison : le moniteur protège seulement l'état du verrou et reste **libre pendant les lectures et les écritures**. `notifyAll()` est nécessaire, y compris quand un rédacteur en attente est interrompu.
 
 ---
 
@@ -340,7 +332,7 @@ Questions fréquentes, regroupées par thème, avec une réponse type. Les renvo
     Moins de code, moins de bugs (pas de `while`/`notifyAll` à gérer), **contre-pression** native avec une file bornée, timeouts (`offer`, `poll`) et arrêt propre. `put()` bloque si la file est pleine, `take()` si elle est vide. (`BlockingQueueProducerConsumerDemo`)
 
 40. **Comment arrête-t-on proprement un consommateur ?**
-    Avec une **poison pill** (valeur spéciale envoyée dans la file, une **par consommateur**), par interruption du thread, ou avec un `poll(délai)` combiné à un indicateur `volatile`. Si le producteur plante avant d'envoyer la pill, le consommateur reste bloqué : prévoir un timeout.
+    Avec une **poison pill** (valeur spéciale envoyée dans la file, une **par consommateur**), par interruption du thread, ou avec un `poll(délai)` combiné à un indicateur `volatile`. Une file maison peut aussi proposer `close()` : un seul appel suffit pour tous les consommateurs (`CustomQueueProducerConsumerDemo`), mais les `BlockingQueue` du JDK n'en ont pas. Si le producteur plante avant d'envoyer la pill, le consommateur reste bloqué : prévoir un timeout.
 
 41. **Qu'est-ce que la contre-pression ?**
     Le mécanisme qui **freine** le producteur quand le consommateur ne suit pas. Avec une file **bornée**, `put()` bloque quand elle est pleine, ce qui évite d'accumuler les éléments en mémoire.

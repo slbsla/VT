@@ -1,8 +1,8 @@
 # Structures de données thread-safe : fiches de révision
 
-Package racine : `fr.vt.simulation.threadclassique.structuresdonnees` (les packages `etape1_atomicinteger` à `etape4_concurrenthashmap` ci-dessous en sont des sous-packages).
+Package racine : `fr.vt.simulation.threadclassique.structuresdonnees` (les packages `etape1_atomicinteger` à `etape6_concurrentqueue` ci-dessous en sont des sous-packages).
 
-Fil conducteur : **comment modifier une donnée partagée sans perdre d'écriture**. Les trois premières étapes le font avec le **CAS** (Compare-And-Swap) sur une variable ; la quatrième l'applique à une map entière.
+Fil conducteur : **comment modifier une donnée partagée sans perdre d'écriture**. Les trois premières étapes le font avec le **CAS** (Compare-And-Swap) sur une variable ; la quatrième passe à une map entière. Les étapes 5 et 6 **réécrivent** deux structures à la main, avec `synchronized` : un entier atomique et une file bloquante.
 
 | Étape | Package | Démo | Notion |
 |---|---|---|---|
@@ -10,6 +10,8 @@ Fil conducteur : **comment modifier une donnée partagée sans perdre d'écritur
 | 2 | `etape2_atomiclong` | `AtomicLongDemo` | `AtomicLong` vs `LongAdder` sous forte contention |
 | 3 | `etape3_atomicreference` | `AtomicReferenceDemo` | `AtomicReference`, CAS sur un objet |
 | 4 | `etape4_concurrenthashmap` | `ConcurrentHashMapDemo` | `HashMap` vs `ConcurrentHashMap` |
+| 5 | `etape5_atomicpair` | `Demo` | `MyAtomicPairInteger` : entier atomique maison, toujours **pair** |
+| 6 | `etape6_concurrentqueue` | aucune | `MyConcurrentQueue<T>` : file bloquante bornée maison |
 
 Les étapes sont numérotées dans l'ordre d'apprentissage conseillé :
 
@@ -19,6 +21,8 @@ Les étapes sont numérotées dans l'ordre d'apprentissage conseillé :
 | 2 | `AtomicLong` / `LongAdder` | Même compteur en 64 bits, mais sous **forte contention** : on voit la limite du CAS (les réessais) et comment `LongAdder` la contourne. |
 | 3 | `AtomicReference` | Il généralise le CAS à n'importe quel objet (`compareAndSet` dans une boucle de réessai). |
 | 4 | `ConcurrentHashMap` | Son atomicité (`merge`, `compute`, `putIfAbsent`) devient plus facile à comprendre une fois le CAS vu. |
+| 5 | `MyAtomicPairInteger` | Après avoir utilisé les atomiques du JDK, on en écrit un soi-même, avec un invariant à protéger. |
+| 6 | `MyConcurrentQueue` | On passe d'une seule variable à un état complet (tableau, indices, compteur), avec attente et réveil des threads. |
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -197,6 +201,112 @@ Les threads n'écrivent pas la même clé, mais ils partagent la **structure int
 
 ---
 
+## 5. `MyAtomicPairInteger` : un entier atomique maison, toujours pair
+
+### Notion
+Un `AtomicInteger` maison qui ne contient que des nombres **pairs** : 0, 2, 4… Un incrément ajoute 2, et une valeur impaire est refusée (`IllegalArgumentException`). L'invariant « toujours pair » doit être vrai **à chaque lecture**, pas seulement à la fin.
+
+API : `get()`, `compareAndSet(attendu, nouveau)`, `incrementAndGet()` et `addAndGet(delta)`.
+
+Le champ est un `volatile int value` :
+- les **écritures** (`compareAndSet`, `addAndGet`) sont `synchronized` : « lire, calculer, écrire » se fait d'un bloc, un seul thread à la fois. `incrementAndGet()` appelle `addAndGet(2)` ;
+- la **lecture** `get()` se fait sans verrou : grâce à `volatile`, elle voit la dernière valeur écrite, toujours paire car écrite en une seule fois.
+
+```java
+public synchronized int addAndGet(int delta) { requireEven(delta); value += delta; return value; }
+public synchronized boolean compareAndSet(int expected, int newValue) {
+    requireEven(newValue);
+    if (value != expected) return false;   // comparer à la valeur COURANTE
+    value = newValue; return true;
+}
+```
+
+### Déroulement
+1. Dans `Demo`, deux threads ajoutent chacun **100 000 fois 2** à deux compteurs partagés : un `int` ordinaire et un `MyAtomicPairInteger`.
+2. Sur l'`int`, `counter = counter + 2` n'est pas atomique : des ajouts peuvent être perdus.
+3. Après les `join()`, `main` affiche les résultats : attendu `400000`, `int` souvent inférieur (par exemple **399 892**, variable), `MyAtomicPairInteger` toujours **400 000** (affiché sur la ligne « AtomicInteger »).
+
+La démo vérifie qu'aucun ajout n'est perdu. Elle ne teste ni la parité pendant les écritures, ni le refus des valeurs impaires, ni `compareAndSet`.
+
+### Avantages
+- Simple à écrire et à relire : un seul verrou pour toutes les écritures.
+- Lectures sans verrou.
+- L'invariant est protégé dans la classe : le code extérieur ne peut pas y mettre une valeur impaire.
+
+### Limites
+- Les écritures sont **bloquantes**. `AtomicInteger` utilise une opération atomique ou une boucle CAS, sans verrou (`VarHandle` ou `Unsafe`) : `while (true) { c = value; if (CAS(c, c + 2)) return c + 2; }`.
+- Le verrou est `this` : un code extérieur qui le prend bloque les écritures.
+
+### Astuces
+- `value += 2` sur un `volatile` n'est **pas** atomique : `volatile` donne la visibilité, pas l'atomicité.
+- `v % 2` vaut `-1` pour un impair négatif : tester `!= 0`, pas `== 1`.
+- `compareAndSet` compare `expected` à la valeur **courante**, pas à `newValue`.
+
+### Bonnes pratiques
+- Faire le test et l'écriture **sous le même verrou**.
+- Vérifier la parité **avant** d'écrire : `compareAndSet(0, 5)` doit échouer sans rien modifier.
+- Ne pas remplacer un ajout de 2 par deux ajouts atomiques de 1 : un lecteur pourrait voir une valeur impaire entre les deux.
+
+### À retenir
+> Un invariant se protège en passant d'une valeur valide à une autre **en une seule opération atomique**. Écritures sous verrou et lecture `volatile` sans verrou : cela suffit si chaque écriture laisse un état valide.
+
+---
+
+## 6. `MyConcurrentQueue` : une file bloquante maison
+
+### Notion
+Une file bloquante **bornée**, comme `ArrayBlockingQueue` : `put()` attend tant que la file est pleine, `take()` attend tant qu'elle est vide. C'est la **contre-pression** : un producteur trop rapide est freiné au lieu de remplir la mémoire. C'est la question d'entretien « code-moi une `BlockingQueue` ».
+
+API : `MyConcurrentQueue(int capacity)`, `put(T)`, `T take()`, `int size()` et `int capacity()`. `null` est refusé, comme dans toute `BlockingQueue`.
+
+Cette étape contient **seulement la classe**, sans démo. Pour voir une file maison avec des producteurs et des consommateurs, lancer `CustomQueueProducerConsumerDemo` (`producteurconsommateur.etape3_filemaison`). Cette démo utilise une **autre** classe, `MyBlockingQueue` : elle ne teste donc pas `MyConcurrentQueue`.
+
+### Déroulement
+Les éléments sont dans un **tableau circulaire** : `head` = prochain élément à lire, `tail` = prochaine case libre, `count` = nombre d'éléments. Après la dernière case, on repart à 0 (`(i + 1) % capacité`). Tout cet état est protégé par **un seul moniteur**, un objet `lock` privé.
+
+```java
+public void put(T e) throws InterruptedException {
+    synchronized (lock) {
+        while (count == items.length) lock.wait();      // pleine : on attend
+        items[tail] = e; tail = (tail + 1) % items.length; count++;
+        lock.notifyAll();                               // réveiller les consommateurs
+    }
+}
+public T take() throws InterruptedException {
+    synchronized (lock) {
+        while (count == 0) lock.wait();                 // vide : on attend
+        T e = (T) items[head]; items[head] = null; head = (head + 1) % items.length; count--;
+        lock.notifyAll();                               // réveiller les producteurs
+        return e;
+    }
+}
+```
+
+### Avantages
+- Ordre FIFO et contre-pression, avec seulement `synchronized` et `wait/notifyAll`.
+- Tableau alloué une seule fois : pas de nœud à créer pour chaque élément.
+- Le verrou privé empêche un code extérieur de bloquer la file ou de perturber ses notifications.
+
+### Limites
+- **Réveils inutiles** : producteurs et consommateurs attendent sur le même moniteur. `ArrayBlockingQueue` utilise un `ReentrantLock` et deux `Condition` (`notFull`, `notEmpty`) pour ne réveiller que le bon camp avec `signal()`.
+- Pas de timeout ni de `close()` (pour `close()`, voir `MyBlockingQueue`).
+- `size()` peut être dépassée dès le retour : `if (size() < capacité) put(e)` ne garantit pas que `put()` n'attendra pas (check-then-act).
+
+### Astuces
+- **`while` et pas `if`** : au réveil, un autre thread a pu prendre la place ou l'élément, et le réveil peut être intempestif (*spurious wakeup*).
+- **`notifyAll()` et pas `notify()`** : `notify()` pourrait réveiller le mauvais camp. Le signal serait perdu et tous les threads pourraient finir par attendre.
+- `wait()` et `notifyAll()` s'appellent **sur l'objet verrouillé**, sinon `IllegalMonitorStateException`.
+
+### Bonnes pratiques
+- Mettre la case libérée à `null` dans `take()` : sinon, le tableau garde une référence qui empêche le ramasse-miettes de libérer l'objet.
+- Pour l'arrêt, envoyer une poison pill **par consommateur**, une fois **tous** les producteurs terminés.
+- En production, utiliser `ArrayBlockingQueue`.
+
+### À retenir
+> File bloquante = état partagé sous **un** verrou, attente avec **`while (condition d'attente) wait()`**, réveil avec **`notifyAll()`** après chaque changement. Version JDK : un `ReentrantLock` et deux `Condition`.
+
+---
+
 ## Comparatif : choisir la bonne structure
 
 | Besoin | Outil |
@@ -208,6 +318,7 @@ Les threads n'écrivent pas la même clé, mais ils partagent la **structure int
 | Map partagée entre threads | `ConcurrentHashMap` |
 | Mettre à jour atomiquement une entrée de map | `merge` / `compute` / `computeIfAbsent` / `putIfAbsent` |
 | Protéger un invariant sur plusieurs variables | `synchronized` ou un verrou (voir `synchroniseurs`) |
+| Passer des éléments entre threads, avec contre-pression | `ArrayBlockingQueue` (`MyConcurrentQueue` pour comprendre son principe) |
 
 ## Questions d'entretien fréquentes
 
@@ -221,3 +332,7 @@ Les threads n'écrivent pas la même clé, mais ils partagent la **structure int
 8. **`ConcurrentHashMap` ou `Collections.synchronizedMap` ?** `ConcurrentHashMap` : verrouillage par case et lectures sans verrou, bien plus scalable qu'un verrou unique sur toute la map.
 9. **`AtomicLong` ou `LongAdder` ?** `LongAdder` pour un compteur très disputé et rarement lu (métriques) : il répartit les écritures sur plusieurs cellules et évite les réessais du CAS. `AtomicLong` quand il faut `compareAndSet`, `incrementAndGet` (identifiants) ou une valeur exacte à tout instant. (`AtomicLongDemo`)
 10. **Pourquoi un `AtomicLong` ralentit-il avec beaucoup de threads ?** Tous font leur CAS sur la même case mémoire : un seul réussit à chaque tour, les autres relisent et recommencent, et la ligne de cache fait sans cesse l'aller-retour entre les cœurs.
+11. **Pourquoi `volatile int` + `value += 2` ne suffit-il pas ? Et deux `incrementAndGet()` à la suite ?** `volatile` garantit la visibilité, pas l'atomicité de « lire, calculer, écrire ». Deux opérations atomiques à la suite ne forment pas une opération atomique. Il faut passer d'un état valide à un autre en **une seule** opération atomique (bloc `synchronized` ou CAS). (`MyAtomicPairInteger`)
+12. **Comment `AtomicInteger.incrementAndGet()` est-il codé ?** En Java, un champ `volatile int` et un ajout atomique via `Unsafe`, dont le principe est une boucle CAS (lire, calculer, comparer et écrire, recommencer si raté). Sur x86, la JVM peut le remplacer par une seule instruction (`lock xadd`).
+13. **Codez une file bloquante bornée.** Tableau circulaire + `synchronized` + `while (pleine) wait()` / `while (vide) wait()` + `notifyAll()`. Questions qui suivent : pourquoi `while` ? pourquoi `notifyAll` ? comment faire mieux ? Réponse à la dernière : `ReentrantLock` + deux `Condition`, pour ne réveiller que le bon camp. (`MyConcurrentQueue`)
+14. **Comment arrêter proprement plusieurs consommateurs ?** Avec une `BlockingQueue` classique : une poison pill par consommateur, envoyée après la fin de tous les producteurs. Avec une seule, un consommateur s'arrête et les autres attendent dans `take()` pour toujours. Autre solution : une file avec `close()` (`MyBlockingQueue`).

@@ -1,6 +1,6 @@
 # Synchroniseurs : fiches de révision
 
-Package racine : `fr.vt.simulation.threadclassique.synchroniseurs` (les packages `etape0_race` à `etape5_exchanger` ci-dessous en sont des sous-packages).
+Package racine : `fr.vt.simulation.threadclassique.synchroniseurs` (les packages `etape0_race` à `etape6_mysemaphore` ci-dessous en sont des sous-packages).
 
 Ces outils **coordonnent des threads entre eux** : exclusion mutuelle, limitation d'accès, attente de la fin des autres, rendez-vous, échange de données. Chaque fiche suit le même plan : notion, déroulement, avantages, limites, astuces, bonnes pratiques, à retenir.
 
@@ -12,6 +12,7 @@ Ces outils **coordonnent des threads entre eux** : exclusion mutuelle, limitatio
 | 3 | `etape3_countdownlatch` | `CountDownLatchDemo` | Comment attendre que N événements soient terminés ? |
 | 4 | `etape4_cyclicbarrier` | `CyclicBarrierDemo` | Comment faire attendre N threads les uns les autres ? |
 | 5 | `etape5_exchanger` | `ExchangerDemo` | Comment deux threads s'échangent-ils une donnée ? |
+| 6 | `etape6_mysemaphore` | `MySemaphoreParkingDemo` | Comment écrire soi-même un sémaphore ? |
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -19,7 +20,7 @@ Lancer une démo (depuis `simulation/`) :
 mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.threadclassique.synchroniseurs.<package>.<Demo>
 ```
 
-Fil conducteur : **voir le problème** (0), **limiter l'accès** (1 et 2), **attendre les autres** (3), **se rejoindre** (4), **échanger** (5).
+Fil conducteur : **voir le problème** (0), **limiter l'accès** (1 et 2), **attendre les autres** (3), **se rejoindre** (4), **échanger** (5), **réécrire un sémaphore** (6).
 
 ---
 
@@ -266,12 +267,75 @@ Un `Exchanger<V>` est un **point de rendez-vous pour exactement deux threads** :
 
 ---
 
+## 6. `MySemaphoreParkingDemo` : un sémaphore écrit à la main
+
+### Notion
+`MySemaphore` est un **compteur de permis** protégé par un verrou privé, sans `java.util.concurrent`. S'il n'y a plus de permis, `acquire()` attend avec `wait()`. `release()` rend un permis et réveille un thread avec `notify()`. La classe n'a que ces deux méthodes, pour rester facile à réécrire en entretien.
+
+```java
+void acquire() throws InterruptedException {
+    synchronized (lock) {
+        while (permits == 0) lock.wait();
+        permits--;
+    }
+}
+void release() {
+    synchronized (lock) {
+        permits++;
+        lock.notify();
+    }
+}
+```
+
+### Déroulement
+1. Un parking de **3 places** (3 permis) et **10 voitures** (threads).
+2. Chaque voiture affiche « attend une place », puis appelle `acquire()`.
+3. Elle entre, reste garée **500 ms**, affiche « quitte le parking », puis appelle `release()` dans un `finally`.
+4. Les autres voitures attendent qu'une place se libère : jamais plus de 3 voitures garées en même temps.
+
+La démo se lit à l'écran, **sans vérification automatique**. Si on retire `notify()`, des voitures restent en attente et le programme ne s'arrête pas (`Ctrl+C` pour l'arrêter).
+
+### Pourquoi `notify()` suffit ici
+- Tous les threads attendent **la même chose** : un permis.
+- Chaque `release()` rend **un seul** permis, donc un seul thread de plus peut avancer.
+- Le verrou est **privé** : aucun autre code ne peut attendre dessus.
+
+Un nouveau thread peut prendre le permis avant le thread réveillé. Ce n'est pas un problème : grâce au `while`, celui-ci se remet en attente, et le prochain `release()` réveillera un thread en attente.
+
+Si une méthode rendait **plusieurs** permis à la fois (`release(n)`) ou si des threads demandaient des nombres de permis différents, un seul `notify()` ne suffirait plus : utiliser `notifyAll()`.
+
+### Avantages
+- Court : c'est un exercice d'entretien classique.
+- Pas de réveil collectif inutile : `notify()` réveille un seul thread.
+- Le verrou n'est pas gardé pendant le stationnement : plusieurs voitures peuvent être garées en même temps.
+
+### Limites
+- **Pas d'équité** : un nouveau thread peut passer devant ceux qui attendent.
+- **Pas de timeout ni de `tryAcquire()`** : on ne peut pas renoncer si aucun permis n'est disponible.
+- `acquire()` ne détecte une interruption que s'il doit **attendre**. Le `Semaphore` du JDK la vérifie dès l'entrée.
+- Comme dans le JDK : pas de propriétaire ni de réentrance, et un `release()` en trop **ajoute un permis**.
+
+### Astuces
+- Avec 0 permis au départ, `acquire()` attend le premier `release()` : c'est un moyen simple d'attendre un signal.
+- `wait()` relâche le verrou : c'est ce qui permet à un autre thread d'entrer dans `release()`.
+- Question qui peut suivre en entretien : ajouter `tryAcquire()`. Sous le même verrou, renvoyer `false` si `permits == 0` ; sinon, faire `permits--` et renvoyer `true`.
+
+### Bonnes pratiques
+- `acquire()` **avant** le `try`, `release()` dans le `finally`.
+- Toujours `wait()` dans un `while`, et `permits` modifié sous le verrou.
+- En production, utiliser le `Semaphore` du JDK.
+
+### À retenir
+> Sémaphore = un **compteur** + `while (permits == 0) wait()` + `notify()` après chaque `release()`. `notify()` suffit car tous attendent la même chose et un seul permis est rendu à la fois.
+
+---
+
 ## Comparatif : choisir le bon synchroniseur
 
 | Besoin | Outil |
 |---|---|
 | Un seul thread à la fois dans une section de code | `synchronized` |
-| Limiter à N threads l'accès à une ressource | `Semaphore` |
+| Limiter à N threads l'accès à une ressource | `Semaphore` (`MySemaphore` pour comprendre son principe) |
 | Attendre que N tâches soient terminées (une fois) | `CountDownLatch` |
 | Faire démarrer plusieurs threads exactement en même temps | `CountDownLatch(1)` comme latch de départ |
 | Faire avancer N threads par étapes, tous ensemble | `CyclicBarrier` |
@@ -287,3 +351,5 @@ Un `Exchanger<V>` est un **point de rendez-vous pour exactement deux threads** :
 6. **Quand utiliser un `Exchanger` ?** Échange de tampons entre deux threads (double buffering), avec un seul partenaire à la fois.
 7. **Pourquoi `synchronized` garantit-il la visibilité ?** La sortie du bloc *publie* les écritures et l'entrée suivante les *voit* (relation happens-before sur le même verrou).
 8. **Peut-on réutiliser un `CountDownLatch` ?** Non. Pour recommencer : un nouveau latch, ou une `CyclicBarrier`.
+9. **Codez un sémaphore.** Un compteur de permis sous un verrou privé : `acquire()` fait `while (permits == 0) wait()` puis `permits--` ; `release()` fait `permits++` puis `notify()`. (`MySemaphore`)
+10. **Pourquoi `notify()` suffit-il dans ce sémaphore ?** Tous les threads attendent la même chose, chaque `release()` rend un seul permis, et le verrou est privé. Avec des attentes différentes sur le même verrou (lecteurs et rédacteurs, par exemple), utiliser `notifyAll()`.

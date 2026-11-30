@@ -1,5 +1,13 @@
 # Plan : bibliothèque maison `mylib` (réimplémenter les outils de concurrence)
 
+> **Mise à jour : le package `mylib` n'existe plus.** Ce plan sert encore pour la suite (`MyLocker` + `MyCondition`…, toujours reportés), mais ses chemins `mylib`, ses anciennes démos et `README-mylib.md` ne sont plus d'actualité.
+> - `MyAtomicPairInteger` est dans `structuresdonnees.etape5_atomicpair`, avec la démo `Demo`. Son API actuelle : `get`, `compareAndSet`, `incrementAndGet`, `addAndGet`.
+> - `MyConcurrentQueue` est dans `structuresdonnees.etape6_concurrentqueue`, sans démo (`MyQueueProducerConsumerDemo` a été supprimée).
+> - `MySemaphore` est **fait**, dans `synchroniseurs.etape6_mysemaphore`, avec la démo `MySemaphoreParkingDemo`. Il utilise `synchronized` + `wait/notify`, et non `MyLocker` + `MyCondition` comme prévu à l'étape 4 ci-dessous.
+> - `MyReadWriteLock` est **fait**, dans `lecteurredacteur.etape3_waitnotify`, avec la démo `WaitNotifyReadWriteLockDemo`.
+> - Les fiches sont dans `README-structures-de-donnees.md` (parties 5 et 6), `README-synchroniseurs.md` (partie 6) et `README-lecteur-redacteur.md` (partie 3).
+> - L'emplacement des classes suivantes reste à choisir.
+
 ## Contexte
 Tu as fini la partie classique du projet en **utilisant** les outils de `java.util.concurrent`. L'étape suivante consiste à les **réimplémenter**. C'est le meilleur moyen de comprendre CAS, attente, réveil et contre-pression, et c'est un exercice d'entretien classique (« code-moi un sémaphore / une file bloquante »).
 
@@ -15,7 +23,7 @@ Le dossier `threadclassique/mylib/` existe déjà mais il est vide. Tes choix :
 
 ## Étapes (dans l'ordre de difficulté)
 
-> **État** : seule l'étape 1 est créée. Les étapes 2 à 4 sont reportées à plus tard (décision de l'auteur) ; on les créera à la demande.
+> **État** : les étapes 1 et 2 sont faites. La file bloquante a été avancée en étape 2 et construite sur `synchronized` + `wait/notifyAll` (décision de l'auteur), donc sans dépendre de `MyLocker` ni de `MySemaphore`. Les étapes 3 et 4 sont reportées ; on les créera à la demande.
 
 ### Étape 1 : `MyAtomicPairInteger`, un `AtomicInteger` qui ne contient que des nombres pairs
 - Valeurs possibles : 0, 2, 4… Un incrément ajoute 2, un décrément retire 2, une valeur impaire est refusée (`IllegalArgumentException`).
@@ -24,29 +32,30 @@ Le dossier `threadclassique/mylib/` existe déjà mais il est vide. Tes choix :
 - Démo `etape1_atomicpair.AtomicPairDemo` : 8 threads font 10 000 incréments pendant qu'un lecteur vérifie en continu que la valeur est paire. On compare avec `NaiveEvenCounter` (+1 puis +1 sur un `AtomicInteger`), où des valeurs impaires sont vues. Viennent ensuite des tests de l'API (valeurs impaires refusées, CAS, course entre deux CAS).
 - Leçon : un invariant se protège en un seul CAS ; `volatile` donne la visibilité, pas l'atomicité.
 
-### Étape 2 : `MyLocker` + `MyCondition`, un verrou à toi
+### Étape 2 : `MyConcurrentQueue<T>`, une file bloquante bornée (**fait**)
+- Interne : un tableau circulaire (`head`, `tail`, `count`) protégé par un seul moniteur privé ; `while (plein) wait()` dans `put`, `while (vide) wait()` dans `take`, `notifyAll()` après chaque changement.
+- API : `put(T)` (bloque si la file est pleine), `T take()` (bloque si elle est vide), `int size()`, `int capacity()` ; `null` refusé.
+- Démo `etape2_queue.MyQueueProducerConsumerDemo` (+ `Producer` / `Consumer` package-private) : 1×1 avec ordre FIFO vérifié, 2×2 sur 100 000 valeurs (ni perte ni doublon), et un test de contre-pression (`put` sur file pleine en état `WAITING`). Affiche `OK` / `ÉCHEC`.
+- Variante possible plus tard : la réécrire avec deux `MySemaphore` + un `MyLocker` une fois les étapes 3 et 4 faites.
+
+### Étape 3 : `MyLocker` + `MyCondition`, un verrou à toi
 - Interne : `AtomicReference<Thread> owner`, plus une file de threads en attente (`ConcurrentLinkedQueue<Thread>`) et `LockSupport.park/unpark`. C'est le modèle `FIFOMutex` de la Javadoc de `LockSupport`.
 - API : `lock()`, `unlock()` (lève `IllegalMonitorStateException` si l'appelant n'est pas le propriétaire), `boolean tryLock()`, `MyCondition newCondition()`.
 - `MyCondition` : `await()` (s'inscrire, libérer le verrou, se garer, puis reprendre le verrou), `signal()` et `signalAll()`. Les réveils intempestifs sont gérés par une boucle `while` côté appelant.
 - Progression suggérée dans les TODO : v1 = verrou à attente active (`while(!CAS) Thread.onSpinWait()`), v2 = threads garés.
-- Démo `etape2_locker.MyLockerDemo` : un compteur incrémenté 4 × 100 000 fois sous `MyLocker` doit afficher 400 000, plus un test `tryLock` et un test d'`unlock` par un mauvais thread.
+- Démo `etape3_locker.MyLockerDemo` : un compteur incrémenté 4 × 100 000 fois sous `MyLocker` doit afficher 400 000, plus un test `tryLock` et un test d'`unlock` par un mauvais thread.
 
-### Étape 3 : `MySemaphore`, construit sur `MyLocker` + `MyCondition`
+### Étape 4 : `MySemaphore`, construit sur `MyLocker` + `MyCondition`
 - API : `MySemaphore(int permits)`, `acquire()`, `release()`, `boolean tryAcquire()` et `int availablePermits()`.
 - `acquire` : `lock` ; `while (permits == 0) permitsAvailable.await()` ; `permits--` ; `unlock`.
-- Démo `etape3_semaphore.MySemaphoreParkingDemo` : même scénario que `synchroniseurs/etape1_semaphore/SemaphoreParkingDemo` (parking à 3 places, 6 voitures). Un `AtomicInteger` mesure le maximum de voitures garées en même temps, qui doit être ≤ 3.
-
-### Étape 4 : `MyConcurrentQueue<T>`, une file bloquante bornée
-- Interne : un tableau circulaire (`head`, `tail`), plus le schéma classique des **deux sémaphores + un mutex** : `MySemaphore emptySlots(capacity)`, `MySemaphore filledSlots(0)`, `MyLocker mutex`.
-- API : `put(T)` (bloque si la file est pleine), `T take()` (bloque si elle est vide), `int size()`.
-- Démo `etape4_queue.MyQueueProducerConsumerDemo` : reprend `producteurconsommateur/etape2_blockingqueue` (producteur, consommateur, poison pill `-1`, capacité 5), avec `MyConcurrentQueue` à la place d'`ArrayBlockingQueue`. Vérification : somme reçue = somme envoyée, sans perte ni doublon. Variante : 2 producteurs et 2 consommateurs.
+- Démo `etape4_semaphore.MySemaphoreParkingDemo` : même scénario que `synchroniseurs/etape1_semaphore/SemaphoreParkingDemo` (parking à 3 places, 6 voitures). Un `AtomicInteger` mesure le maximum de voitures garées en même temps, qui doit être ≤ 3.
 
 ### Suite possible (pas dans ce lot)
 `MyCountDownLatch`, `MyReadWriteLock`, `MyThreadPool` (des workers qui consomment une `MyConcurrentQueue<Runnable>`) et `MyCyclicBarrier`. On fera un plan par classe le moment venu.
 
 ## Fichiers à créer
 - `simulation/src/main/java/fr/vt/simulation/threadclassique/mylib/` : `MyAtomicPairInteger.java`, `MyLocker.java`, `MyCondition.java`, `MySemaphore.java`, `MyConcurrentQueue.java`.
-- `mylib/etape1_atomicpair/AtomicPairDemo.java` (+ classe naïve package-private), `mylib/etape2_locker/MyLockerDemo.java`, `mylib/etape3_semaphore/MySemaphoreParkingDemo.java` et `mylib/etape4_queue/MyQueueProducerConsumerDemo.java` (+ `Producer` / `Consumer` package-private).
+- `mylib/etape1_atomicpair/AtomicPairDemo.java` (+ classe naïve package-private), `mylib/etape2_queue/MyQueueProducerConsumerDemo.java` (+ `Producer` / `Consumer` package-private, fait), `mylib/etape3_locker/MyLockerDemo.java` et `mylib/etape4_semaphore/MySemaphoreParkingDemo.java`.
 - `simulation/README-mylib.md` : la fiche d'étude en français, avec une section par étape (notion, schéma d'implémentation, pièges : réveil intempestif, signal perdu, ordre acquire/lock dans la file, questions d'entretien).
 - Mises à jour : `simulation/README-thread-classique.md` (nouvelle partie « mylib ») et `CLAUDE.md` (layout + liste des README).
 

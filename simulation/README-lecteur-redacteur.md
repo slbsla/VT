@@ -1,6 +1,6 @@
 # Lecteurs / rédacteurs : fiches de révision
 
-Package racine : `fr.vt.simulation.threadclassique.lecteurredacteur` (sous-packages `etape1_readwritelock` et `etape2_stampedlock`).
+Package racine : `fr.vt.simulation.threadclassique.lecteurredacteur` (sous-packages `etape1_readwritelock`, `etape2_stampedlock` et `etape3_waitnotify`).
 
 Le problème : une donnée partagée est **lue très souvent** et **modifiée rarement**. Avec un `synchronized` classique, deux lecteurs s'attendent alors que lire en même temps est sans danger. On veut donc autoriser **plusieurs lecteurs en parallèle**, mais **un seul rédacteur à la fois**, et jamais de lecture pendant une écriture.
 
@@ -8,8 +8,9 @@ Le problème : une donnée partagée est **lue très souvent** et **modifiée ra
 |---|---|---|---|
 | 1 | `etape1_readwritelock` | `ReadWriteLockDemo` | `ReentrantReadWriteLock` : verrou de lecture partagé, verrou d'écriture exclusif |
 | 2 | `etape2_stampedlock` | `StampedLockDemo` | `StampedLock` : lecture **optimiste** sans verrou, validée après coup |
+| 3 | `etape3_waitnotify` | `WaitNotifyReadWriteLockDemo` | `MyReadWriteLock` : verrou écrit à la main (`synchronized`, `wait()`, `notifyAll()`), priorité aux rédacteurs |
 
-Ordre d'apprentissage : **1 puis 2**. Le verrou lecture/écriture classique donne le principe ; le `StampedLock` l'optimise pour les cas où les écritures sont très rares.
+Ordre d'apprentissage : **1, 2, 3**. Le verrou lecture/écriture classique donne le principe ; le `StampedLock` l'optimise pour les cas où les écritures sont très rares. Enfin, on réécrit un verrou lecture/écriture pour comprendre son fonctionnement.
 
 Lancer une démo (depuis `simulation/`) :
 
@@ -140,16 +141,108 @@ Résultat : les deux rédacteurs font 5 dépôts de 100 chacun, donc le solde fi
 
 ---
 
-## Comparatif : `synchronized`, `ReentrantReadWriteLock`, `StampedLock`
+## 3. `WaitNotifyReadWriteLockDemo` : un verrou écrit à la main
 
-| | `synchronized` | `ReentrantReadWriteLock` | `StampedLock` |
-|---|---|---|---|
-| Lecteurs en parallèle | non | oui | oui (et lecture sans verrou) |
-| Réentrant | oui | oui | **non** |
-| `Condition` | `wait` / `notify` | oui (écriture) | non |
-| Montée lecture vers écriture | sans objet | impossible (deadlock) | possible (`tryConvertToWriteLock`) |
-| Complexité d'usage | la plus simple | moyenne | la plus délicate (stamps, validation) |
-| À choisir quand | peu de contention | lectures nombreuses et longues | lectures très nombreuses, écritures rares, performance mesurée |
+### Notion
+`MyReadWriteLock` autorise **plusieurs lecteurs ou un seul rédacteur**, sans `java.util.concurrent`. Un moniteur privé protège trois champs :
+
+| Champ | Rôle |
+|---|---|
+| `readers` | nombre de lecteurs en cours |
+| `writing` | `true` si un rédacteur écrit |
+| `waitingWriters` | nombre de rédacteurs en attente |
+
+| Méthode | Attend tant que… | Ensuite |
+|---|---|---|
+| `lockRead()` | `writing` ou `waitingWriters > 0` | `readers++` |
+| `unlockRead()` | n'attend pas | `readers--`, puis `notifyAll()` si c'était le dernier lecteur |
+| `lockWrite()` | `writing` ou `readers > 0` | `writing = true` |
+| `unlockWrite()` | n'attend pas | `writing = false`, puis `notifyAll()` |
+
+**Priorité aux rédacteurs** : `lockRead()` vérifie aussi `waitingWriters`. Dès qu'un rédacteur attend, les nouveaux lecteurs attendent ; ceux qui lisent déjà terminent normalement.
+
+### Les classes du package
+
+| Classe | Rôle |
+|---|---|
+| `WaitNotifyReadWriteLockDemo` | Point d'entrée : démarre 3 lecteurs et 2 rédacteurs, les attend avec `join()`, puis affiche la version finale. |
+| `MyReadWriteLock` | Le verrou écrit à la main. |
+| `SharedData` | La donnée (`version`), protégée par le verrou. |
+| `Reader` / `Writer` | Threads qui lisent ou écrivent 3 fois, sans connaître le verrou. |
+
+### Déroulement
+1. 3 lecteurs et 2 rédacteurs font chacun **3 opérations** de **300 ms**.
+2. `read()` prend le verrou de lecture, affiche la version, attend 300 ms, puis rend le verrou dans un `finally`. Plusieurs lectures peuvent se chevaucher.
+3. `write()` prend le verrou d'écriture, lit la version, attend 300 ms, écrit `version + 1`, puis rend le verrou dans un `finally`. Si deux écritures se chevauchaient, une mise à jour pourrait être perdue.
+4. Les rédacteurs passent souvent à la suite, car les nouveaux lecteurs attendent tant qu'un rédacteur attend.
+5. `main` attend tous les threads avec `join()`, puis affiche `Version finale : 6 (attendu : 6)` : 2 rédacteurs × 3 écritures.
+
+La démo se lit à l'écran, **sans vérification automatique**. Elle ne teste pas l'interruption d'un rédacteur, expliquée plus bas.
+
+### Pourquoi ne pas mettre `synchronized` sur toute la méthode `read()`
+Un seul lecteur à la fois pourrait lire. Ici, le moniteur est pris **brièvement** dans `lockRead()` et `unlockRead()`, pour modifier les champs. Il est libre pendant la lecture, donc d'autres lecteurs peuvent entrer.
+
+La visibilité reste garantie : `unlockWrite()` et le `lockRead()` qui suit utilisent le **même moniteur** (*happens-before*). Le lecteur voit donc l'écriture terminée, sans `volatile`.
+
+### Pourquoi `notifyAll()` et pas `notify()`
+Lecteurs et rédacteurs attendent sur le même moniteur, mais pas la même chose. Par exemple, un rédacteur **et** un lecteur attendent, et le dernier lecteur en cours termine. `notify()` peut réveiller le lecteur en attente : comme `waitingWriters > 0`, il se remet en attente. Le rédacteur n'est jamais réveillé, et **tout reste bloqué**. De plus, après une écriture, plusieurs lecteurs peuvent repartir ensemble.
+
+### Le piège : un rédacteur interrompu
+Des lecteurs peuvent attendre **uniquement** parce que `waitingWriters > 0`. Si ce rédacteur est interrompu, il doit diminuer `waitingWriters` **et** appeler `notifyAll()`. Sinon, ces lecteurs peuvent rester bloqués, même s'ils ont le droit de lire. La démo n'interrompt aucun thread : **elle ne détecterait pas cet oubli**.
+
+```java
+waitingWriters++;
+try {
+    while (writing || readers > 0) monitor.wait();
+    writing = true;
+} catch (InterruptedException e) {
+    monitor.notifyAll();   // réveiller les lecteurs bloqués par ce rédacteur
+    throw e;
+} finally {
+    waitingWriters--;      // fait avant que les threads réveillés reprennent le moniteur
+}
+```
+
+`notifyAll()` ne relâche pas le moniteur : les threads réveillés ne le reprennent qu'à la sortie du bloc `synchronized`. Ils voient donc la nouvelle valeur de `waitingWriters`.
+
+### Avantages
+- Montre ce que fait un verrou lecture/écriture, avec seulement trois champs.
+- Un flot de lecteurs ne peut pas bloquer indéfiniment les rédacteurs.
+- L'attente peut être interrompue : `lockRead()` et `lockWrite()` laissent remonter `InterruptedException`.
+
+### Limites
+- **Famine possible des lecteurs** si des rédacteurs arrivent sans arrêt.
+- **Non réentrant** : si un lecteur reprend le verrou de lecture pendant qu'un rédacteur attend, ils s'attendent mutuellement (deadlock). Un rédacteur qui reprend l'un des deux verrous se bloque aussi.
+- **Pas de passage de lecture à écriture** : le thread attendrait la fin de sa propre lecture.
+- **Pas de propriétaire ni de contrôle** : le verrou ne vérifie ni quel thread le libère, ni s'il était pris. Un `unlockRead()` en trop peut rendre `readers` négatif, et un `unlockWrite()` en trop peut laisser entrer d'autres threads pendant une écriture. `SharedData` l'évite en prenant le verrou avant le `try` et en le rendant dans le `finally`.
+- Pas de timeout, pas d'ordre garanti entre rédacteurs, et des réveils inutiles à cause de `notifyAll()`.
+
+### Astuces
+- Pour donner la **priorité aux lecteurs**, retirer `waitingWriters > 0` de `lockRead()`. Les rédacteurs risquent alors la famine.
+- Dans `unlockRead()`, seul le **dernier** lecteur doit réveiller les autres : avant, aucun rédacteur ne peut entrer.
+- Pour s'exercer, écrire un test du rédacteur interrompu : `main` garde le verrou de lecture, un rédacteur attend, puis un lecteur attend. Après `interrupt()` sur le rédacteur, le lecteur doit passer sans que `main` rende son verrou.
+
+### Bonnes pratiques
+- `lock…()` **avant** le `try`, `unlock…()` dans le `finally`.
+- Toujours `wait()` dans un `while`, car la condition peut être redevenue fausse au réveil.
+- Quand un thread abandonne son attente, **annuler ce qu'il a modifié** et réveiller les threads concernés.
+- En production, utiliser `ReentrantReadWriteLock`.
+
+### À retenir
+> Trois champs sous un moniteur : `readers`, `writing` et `waitingWriters`. Le moniteur est **libre pendant les lectures et les écritures**. Utiliser **`notifyAll()`**, car les threads n'attendent pas tous la même chose, y compris quand un rédacteur est **interrompu**.
+
+---
+
+## Comparatif : `synchronized`, `ReentrantReadWriteLock`, `StampedLock`, `MyReadWriteLock`
+
+| | `synchronized` | `ReentrantReadWriteLock` | `StampedLock` | `MyReadWriteLock` (étape 3) |
+|---|---|---|---|---|
+| Lecteurs en parallèle | non | oui | oui (et lecture sans verrou) | oui |
+| Réentrant | oui | oui | **non** | **non** |
+| `Condition` | `wait` / `notify` | oui (écriture) | non | non |
+| Montée lecture vers écriture | sans objet | impossible (deadlock) | possible (`tryConvertToWriteLock`) | impossible (deadlock) |
+| Complexité d'usage | la plus simple | moyenne | la plus délicate (stamps, validation) | moyenne, mais le verrou est délicat à écrire |
+| À choisir quand | peu de contention | lectures nombreuses et longues | lectures très nombreuses, écritures rares, performance mesurée | pour comprendre et s'entraîner aux entretiens |
 
 ## Questions d'entretien fréquentes
 
@@ -161,3 +254,6 @@ Résultat : les deux rédacteurs font 5 dépôts de 100 chacun, donc le solde fi
 6. **Pourquoi copier les champs dans des variables locales avant `validate()` ?** Les données lues avant la validation peuvent être incohérentes : on ne les utilise qu'après un `validate()` réussi.
 7. **`StampedLock` est-il réentrant ?** Non, et il n'a pas de `Condition`.
 8. **Quand préférer un simple `synchronized` ?** Peu de contention, ou écritures aussi fréquentes que les lectures : le verrou lecture/écriture ne rapporte alors rien.
+9. **Codez un verrou lecture/écriture avec `wait` et `notifyAll`.** Trois champs sous un moniteur privé : `readers`, `writing` et `waitingWriters`. Un lecteur attend si un rédacteur écrit ou attend ; un rédacteur attend si quelqu'un lit ou écrit. Le moniteur n'est pas gardé pendant la lecture ou l'écriture. (`MyReadWriteLock`)
+10. **Pourquoi `notifyAll()` dans ce verrou ?** Lecteurs et rédacteurs attendent sur le même moniteur pour des raisons différentes. `notify()` peut réveiller un thread qui ne peut pas avancer, et tout le monde reste bloqué.
+11. **Comment donner la priorité aux rédacteurs, et quel est le risque ?** On fait attendre les nouveaux lecteurs tant que `waitingWriters > 0`. Le risque est la famine des lecteurs. Il faut aussi réveiller les lecteurs si un rédacteur abandonne son attente (interruption).
