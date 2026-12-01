@@ -175,12 +175,14 @@ Fiche détaillée : [`README-lecteur-redacteur.md`](README-lecteur-redacteur.md)
 | 1 | `etape1_readwritelock` | `ReadWriteLockDemo` | `ReentrantReadWriteLock` : plusieurs lecteurs **ou** un seul rédacteur. |
 | 2 | `etape2_stampedlock` | `StampedLockDemo` | `StampedLock` : **lecture optimiste** (lire sans verrou, `validate()`, sinon relire sous verrou). |
 | 3 | `etape3_waitnotify` | `WaitNotifyReadWriteLockDemo` | `MyReadWriteLock` : verrou maison (`synchronized`, `wait()`, `notifyAll()`), **priorité aux rédacteurs**. |
+| 4 | `etape4_myreaderwriter` | `Main` | `MyNoteBook` : version maison de l'auteur, avec `Object`, `wait()` et `notifyAll()` ; `start…()` avant le `try`, `end…()` dans le `finally` ; **priorité aux lecteurs**. |
 
 **À retenir**
 - Pas de montée de verrou lecture vers écriture (le thread se bloque lui-même).
 - `unlock()` dans un **`finally`** : un verrou explicite n'est pas libéré automatiquement.
 - `StampedLock` : **non réentrant**, sans `Condition`, plus délicat ; rentable seulement si les écritures sont rares et si le gain est **mesuré**.
 - Verrou maison : le moniteur protège seulement l'état du verrou et reste **libre pendant les lectures et les écritures**. `notifyAll()` est nécessaire, y compris quand un rédacteur en attente est interrompu.
+- Version maison sans `waitingWriters` : les lecteurs ont la priorité, donc **famine des rédacteurs** possible.
 
 ---
 
