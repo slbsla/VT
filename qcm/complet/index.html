@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QCM complet : concurrence Java et virtual threads</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --bg2: #171b2e;
+    --card: #1d2238;
+    --line: #2c3354;
+    --text: #e8ebf7;
+    --muted: #9aa3c7;
+    --accent: #7c8cff;
+    --accent2: #a78bfa;
+    --ok: #34d399;
+    --ok-bg: rgba(52, 211, 153, .12);
+    --ko: #f87171;
+    --ko-bg: rgba(248, 113, 113, .12);
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5fb;
+      --bg2: #eceefa;
+      --card: #ffffff;
+      --line: #dfe2f1;
+      --text: #1b1f33;
+      --muted: #5d6585;
+      --accent: #4f5ee8;
+      --accent2: #7c3aed;
+      --ok: #059669;
+      --ok-bg: rgba(5, 150, 105, .09);
+      --ko: #dc2626;
+      --ko-bg: rgba(220, 38, 38, .08);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, rgba(124,140,255,.18), transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, rgba(167,139,250,.14), transparent 60%),
+                var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin: 8px 0 16px;
+  }
+  .brand { font-weight: 700; letter-spacing: .2px; font-size: 15px; }
+  .brand span {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .stat { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .progress {
+    height: 8px; border-radius: 99px; background: var(--bg2); overflow: hidden;
+    border: 1px solid var(--line); margin-bottom: 18px;
+  }
+  .progress > div {
+    height: 100%; width: 0;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .35s ease;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.12);
+  }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .pill {
+    font-size: 12px; padding: 3px 10px; border-radius: 99px;
+    background: var(--bg2); color: var(--muted); border: 1px solid var(--line);
+  }
+  .pill.num { color: var(--accent); font-weight: 600; }
+  h1 { font-size: 26px; margin: 4px 0 8px; line-height: 1.25; }
+  h2.q { font-size: 19px; margin: 4px 0 18px; line-height: 1.4; font-weight: 600; }
+  p.lead { color: var(--muted); margin: 0 0 18px; }
+  code {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: .9em; padding: 1px 6px; border-radius: 6px;
+    background: var(--bg2); border: 1px solid var(--line);
+  }
+  .options { display: grid; gap: 10px; }
+  .opt {
+    display: flex; gap: 12px; align-items: flex-start; text-align: left;
+    width: 100%; padding: 14px 14px; border-radius: 12px;
+    background: transparent; color: var(--text); font: inherit; font-size: 15.5px;
+    border: 1.5px solid var(--line); cursor: pointer;
+    transition: border-color .15s, background .15s, transform .05s;
+  }
+  .opt:hover:not(:disabled) { border-color: var(--accent); }
+  .opt:active:not(:disabled) { transform: scale(.995); }
+  .opt .key {
+    flex: 0 0 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    font-size: 13px; font-weight: 700; background: var(--bg2); color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .opt.sel { border-color: var(--accent); background: rgba(124,140,255,.10); }
+  .opt.sel .key { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .opt.good { border-color: var(--ok); background: var(--ok-bg); }
+  .opt.good .key { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .opt.bad { border-color: var(--ko); background: var(--ko-bg); }
+  .opt.bad .key { background: var(--ko); color: #fff; border-color: var(--ko); }
+  .opt:disabled { cursor: default; }
+  .opt:disabled:not(.good):not(.bad) { opacity: .6; }
+  .feedback {
+    margin-top: 16px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg2); display: none;
+  }
+  .feedback.show { display: block; animation: pop .25s ease; }
+  .feedback .verdict { font-weight: 700; margin-bottom: 6px; }
+  .feedback.ok { border-color: var(--ok); }
+  .feedback.ok .verdict { color: var(--ok); }
+  .feedback.ko { border-color: var(--ko); }
+  .feedback.ko .verdict { color: var(--ko); }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .actions { display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-weight: 600; font-size: 15px; padding: 12px 20px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg2); color: var(--text); cursor: pointer;
+  }
+  .btn.primary {
+    border: none; color: #fff;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+  }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 12px; text-align: right; }
+  .score-ring {
+    width: 150px; height: 150px; border-radius: 50%; margin: 10px auto 18px;
+    display: grid; place-items: center;
+  }
+  .score-ring > div {
+    width: 120px; height: 120px; border-radius: 50%; background: var(--card);
+    display: grid; place-items: center; text-align: center;
+  }
+  .score-ring b { font-size: 30px; display: block; }
+  .score-ring small { color: var(--muted); }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 20px; }
+  .kpi { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; }
+  .kpi b { display: block; font-size: 20px; }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  h3 { font-size: 16px; margin: 22px 0 10px; }
+  .bars { display: grid; gap: 8px; }
+  .bar { display: grid; grid-template-columns: 1fr 52px; gap: 10px; align-items: center; font-size: 13.5px; }
+  .bar .lbl { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .bar .lbl span:last-child { color: var(--muted); }
+  .bar .track { height: 7px; border-radius: 99px; background: var(--bg2); overflow: hidden; border: 1px solid var(--line); }
+  .bar .track > div { height: 100%; border-radius: 99px; }
+  .bar .pct { text-align: right; font-weight: 600; }
+  .review { display: grid; gap: 10px; }
+  details.rv {
+    border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 10px 14px;
+  }
+  details.rv summary { cursor: pointer; font-weight: 600; font-size: 14.5px; list-style: none; }
+  details.rv summary::-webkit-details-marker { display: none; }
+  details.rv summary::before { content: "▸ "; color: var(--muted); }
+  details.rv[open] summary::before { content: "▾ "; }
+  details.rv .ans { margin: 8px 0 4px; font-size: 14px; }
+  details.rv .ans.ko { color: var(--ko); }
+  details.rv .ans.ok { color: var(--ok); }
+  details.rv .exp { font-size: 14px; color: var(--muted); }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tabs .btn { padding: 8px 14px; font-size: 13.5px; }
+  .tabs .btn.on { border-color: var(--accent); color: var(--accent); }
+  .empty { color: var(--muted); font-size: 14px; }
+  @media (max-width: 520px) {
+    .card { padding: 16px; border-radius: 14px; }
+    h1 { font-size: 22px; }
+    h2.q { font-size: 17px; }
+    .opt { font-size: 15px; padding: 12px; }
+    .actions .btn { flex: 1; }
+    .hint { display: none; }
+    .kpi b { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span>QCM complet</span> · concurrence Java</div>
+    <div class="stat" id="topStat"></div>
+  </header>
+  <div class="progress"><div id="bar"></div></div>
+  <main id="app"></main>
+</div>
+
+<script>
+// Chaque question : [chapitre, énoncé, bonne réponse, [3 mauvaises réponses], explication]
+// L'ordre des questions ET l'ordre des réponses sont tirés au hasard à chaque tentative.
+const QUESTIONS = [
+  // ---------- Threads et processus ----------
+  ["Threads et processus", "Quelle est la différence principale entre un processus et un thread ?",
+    "Les threads d'un processus partagent son tas ; chaque processus a sa propre mémoire",
+    ["Chaque thread a son propre tas isolé ; les processus partagent celui du système", "Un processus ne contient qu'un thread ; un thread contient plusieurs tâches", "Les threads partagent leur pile d'appels ; les processus partagent leur tas"],
+    "Les threads d'un processus partagent le tas et les ressources du processus ; chacun a seulement sa propre pile. C'est ce partage qui rend la synchronisation nécessaire."],
+  ["Threads et processus", "Que se passe-t-il si l'on appelle `run()` au lieu de `start()` sur un `Thread` ?",
+    "Le code s'exécute dans le thread appelant, sans nouveau thread",
+    ["Un nouveau thread démarre, mais avec la priorité minimale", "Une `IllegalThreadStateException` est levée immédiatement", "Le nouveau thread démarre puis s'arrête aussitôt après"],
+    "`run()` n'est qu'une méthode ordinaire. Seul `start()` demande à la JVM de créer un nouveau thread qui exécutera `run()`."],
+  ["Threads et processus", "Que se passe-t-il si l'on appelle `start()` deux fois sur le même objet `Thread` ?",
+    "Le second appel lève une `IllegalThreadStateException`",
+    ["Le thread est relancé depuis le début de `run()`", "Le second appel est simplement ignoré, sans aucune erreur levée", "Deux threads exécutent alors `run()` en parallèle"],
+    "Un `Thread` ne peut être démarré qu'une fois. Pour relancer une tâche, on crée un nouveau thread, ou mieux, on soumet la tâche à un pool."],
+  ["Threads et processus", "Dans quel état se trouve un thread qui attend d'entrer dans un bloc `synchronized` déjà occupé ?",
+    "`BLOCKED`",
+    ["`WAITING`", "`TIMED_WAITING`", "`RUNNABLE`"],
+    "`BLOCKED` = en attente d'un moniteur. `WAITING` correspond à `wait()`, `join()` ou `park()` sans délai ; `TIMED_WAITING` à `sleep()` ou une attente avec délai."],
+  ["Threads et processus", "Comment arrêter proprement un thread en Java ?",
+    "Appeler `interrupt()`, et la tâche vérifie l'interruption pour s'arrêter",
+    ["Appeler `stop()`, qui libère proprement tous les verrous détenus", "Mettre la référence du thread à `null` pour qu'il soit collecté", "Appeler `suspend()`, puis laisser la JVM terminer le thread suspendu"],
+    "L'interruption est coopérative : `interrupt()` pose un drapeau, et les méthodes bloquantes lèvent `InterruptedException`. `stop()` et `suspend()` sont dangereux et ont été retirés."],
+  ["Threads et processus", "Que faire dans un `catch (InterruptedException e)` quand on ne peut pas propager l'exception ?",
+    "Rétablir le drapeau avec `Thread.currentThread().interrupt()`",
+    ["L'ignorer : le drapeau d'interruption reste positionné de toute façon", "Appeler `Thread.interrupted()` pour confirmer l'arrêt", "Relancer `Thread.sleep(0)` pour réinitialiser l'état"],
+    "Lever `InterruptedException` efface le drapeau d'interruption. Le remettre permet au code appelant de savoir qu'un arrêt a été demandé. `Thread.interrupted()`, lui, lit ET efface le drapeau."],
+  ["Threads et processus", "Qu'est-ce qu'un thread démon (*daemon*) ?",
+    "Un thread qui n'empêche pas la JVM de s'arrêter",
+    ["Un thread prioritaire sur tous les autres", "Un thread créé et géré directement par le système d'exploitation", "Un thread qui redémarre en cas d'erreur"],
+    "La JVM s'arrête quand il ne reste que des threads démons. La démo de deadlock en utilise pour pouvoir terminer malgré les threads bloqués."],
+  // ---------- Race condition ----------
+  ["Race condition", "Pourquoi `compteur++` n'est-il pas thread-safe sur un `int` partagé ?",
+    "C'est une suite lire / ajouter / écrire, que d'autres threads peuvent entrelacer",
+    ["L'opérateur `++` n'est pas autorisé sur un champ partagé entre threads", "Un `int` est copié dans chaque thread, qui incrémente alors sa propre copie locale", "La JVM réordonne toujours les incréments venant de threads différents"],
+    "Deux threads peuvent lire la même valeur, ajouter 1, puis écrire le même résultat : un incrément est perdu. C'est la race condition de l'étape 0."],
+  ["Race condition", "Dans `RaceConditionDemo`, plusieurs threads incrémentent un compteur sans protection. Quel résultat obtient-on le plus souvent ?",
+    "Un total trop bas, différent d'une exécution à l'autre",
+    ["Exactement le total attendu, à chaque exécution", "Un total trop haut, car certains incréments sont doublés", "Une `ConcurrentModificationException` à la fin"],
+    "Les incréments perdus donnent un total trop bas et non déterministe. Il n'y a aucune exception : le bug est silencieux."],
+  ["Race condition", "Que garantit le mot-clé `volatile` ?",
+    "La visibilité des écritures entre threads, pas l'atomicité",
+    ["L'atomicité de toutes les opérations sur la variable", "L'exclusion mutuelle, comme un bloc `synchronized`", "La visibilité et l'atomicité de `x++` sur la variable"],
+    "`volatile` garantit qu'une lecture voit la dernière écriture (relation *happens-before*). `volatile int x; x++` reste une race condition."],
+  ["Race condition", "Un thread boucle sur `while (!stop) {}` où `stop` est un `boolean` non `volatile` modifié par un autre thread. Quel est le risque ?",
+    "Il peut ne jamais voir la modification et boucler sans fin",
+    ["Il lève une `NullPointerException` à la lecture", "Il s'arrête, mais seulement après un `Thread.yield()`", "Aucun : un `boolean` est toujours lu en mémoire"],
+    "Sans `volatile` (ni synchronisation), rien ne garantit la visibilité : la JIT peut même sortir la lecture de la boucle."],
+  ["Race condition", "Quelle approche corrige la race condition sur un compteur partagé SANS verrou ?",
+    "`AtomicInteger.incrementAndGet()`",
+    ["Déclarer le compteur `volatile`", "Déclarer le compteur `final`", "Appeler `Thread.yield()` avant `++`"],
+    "`AtomicInteger` utilise une instruction CAS (*compare-and-set*) du processeur : l'incrément est atomique sans bloquer de thread."],
+  ["Race condition", "Pourquoi l'ordre des lignes de log ne prouve-t-il pas l'ordre réel des opérations ?",
+    "Un thread peut être interrompu entre son action et son log",
+    ["Logback trie les messages par nom de thread avant de les écrire", "Les appenders écrivent les logs dans l'ordre inverse de leur arrivée", "SLF4J regroupe les messages par niveau"],
+    "Action et log sont deux étapes séparées : un autre thread peut agir et loguer entre les deux. Pour la même raison, on ne logue pas dans une boucle de race condition (le verrou du logger masque le problème)."],
+  // ---------- Synchroniseurs ----------
+  ["Synchroniseurs", "Sur quoi se verrouille une méthode d'instance `synchronized` ?",
+    "Sur l'objet courant (`this`)",
+    ["Sur la classe (`X.class`)", "Sur chaque champ de l'objet", "Sur le thread qui l'appelle"],
+    "Une méthode d'instance `synchronized` prend le moniteur de `this` ; une méthode `static synchronized` prend celui de l'objet `Class`."],
+  ["Synchroniseurs", "Pourquoi préférer un verrou privé (`private final Object lock`) à `synchronized(this)` ?",
+    "Du code extérieur ne peut pas prendre ce verrou et interférer",
+    ["`synchronized(this)` ne compile pas dans une méthode d'instance", "Un verrou privé est réentrant, `synchronized(this)` ne l'est pas", "Un verrou privé évite le besoin de `volatile` sur les champs lus"],
+    "`this` est visible de l'extérieur : n'importe quel code peut s'y synchroniser. Un objet privé encapsule la politique de verrouillage."],
+  ["Synchroniseurs", "`synchronized` est-il réentrant ?",
+    "Oui : le thread qui détient le moniteur peut le reprendre",
+    ["Non : un second `synchronized` sur le même objet bloque", "Seulement pour les méthodes `static synchronized`", "Seulement si l'on a appelé `notify()` avant"],
+    "Le moniteur compte les entrées du même thread. Sans réentrance, une méthode `synchronized` qui en appelle une autre sur le même objet se bloquerait elle-même."],
+  ["Synchroniseurs", "Que modélise un `Semaphore(3)` dans la démo du parking ?",
+    "Trois places : au plus trois voitures garées en même temps",
+    ["Trois voitures doivent arriver avant d'ouvrir le parking", "Trois tentatives d'entrée au maximum pour chaque voiture", "Une file d'attente de trois voitures devant l'entrée"],
+    "Un sémaphore compte des permis : `acquire()` en prend un (ou attend), `release()` le rend. Il limite l'accès concurrent à une ressource."],
+  ["Synchroniseurs", "Où doit-on placer `semaphore.release()` ?",
+    "Dans un `finally`, après un `acquire()` réussi",
+    ["Juste avant `acquire()`, pour réserver la place", "Dans le `catch` seulement, en cas d'erreur", "Nulle part : la JVM le rend à la fin du thread"],
+    "Sans `finally`, une exception ferait perdre le permis pour toujours. Et on ne libère que ce qu'on a réellement acquis."],
+  ["Synchroniseurs", "Quelle différence entre un `Semaphore(1)` et un `ReentrantLock` ?",
+    "Le sémaphore n'a pas de propriétaire : un autre thread peut le libérer",
+    ["Aucune : `Semaphore(1)` est un alias de `ReentrantLock`", "Le sémaphore est réentrant, alors que le `ReentrantLock` ne l'est pas du tout", "Le `ReentrantLock` peut distribuer plusieurs permis à la fois"],
+    "Un verrou appartient au thread qui l'a pris (seul lui peut le rendre) et il est réentrant. Un sémaphore binaire n'a ni propriétaire ni réentrance."],
+  ["Synchroniseurs", "Que fait un `CountDownLatch(3)` ?",
+    "Des threads attendent (`await()`) que trois `countDown()` soient faits",
+    ["Trois threads s'attendent entre eux, puis repartent à chaque étape", "Il limite à trois le nombre de threads dans une section critique", "Il compte jusqu'à trois, puis se réarme tout seul pour recommencer"],
+    "Le latch est un compte à rebours : quand il atteint 0, tous les `await()` sont libérés. Typique : attendre que N services soient prêts."],
+  ["Synchroniseurs", "Peut-on réutiliser un `CountDownLatch` arrivé à zéro ?",
+    "Non : il faut en créer un nouveau (ou utiliser une `CyclicBarrier`)",
+    ["Oui : on appelle `reset()` pour remettre le compteur initial", "Oui : il se réarme automatiquement dès qu'il atteint zéro", "Oui : on appelle `countUp()` autant de fois que nécessaire pour le réarmer"],
+    "Le compteur d'un latch ne remonte jamais. La `CyclicBarrier` se réinitialise automatiquement après chaque franchissement."],
+  ["Synchroniseurs", "Quelle est la caractéristique principale d'une `CyclicBarrier` ?",
+    "N threads s'attendent à chaque étape, et elle se réarme seule",
+    ["Un seul thread attend que N autres threads aient terminé", "Elle échange une donnée entre deux threads au rendez-vous", "Elle ne sert qu'une fois, puis il faut en créer une autre"],
+    "Chaque thread appelle `await()` ; quand les N sont là, tous repartent ensemble. L'action optionnelle `new CyclicBarrier(n, action)` est exécutée à chaque franchissement par le dernier arrivé."],
+  ["Synchroniseurs", "Que se passe-t-il si un thread est interrompu pendant `await()` sur une `CyclicBarrier` ?",
+    "La barrière est cassée : les autres reçoivent `BrokenBarrierException`",
+    ["Les autres threads franchissent la barrière sans lui et continuent l'étape", "La barrière réduit automatiquement son nombre de participants de un", "Rien : l'interruption est ignorée pendant `await()`"],
+    "Un participant qui échoue (interruption, délai, exception de l'action) casse la barrière pour tous, pour éviter une attente infinie."],
+  ["Synchroniseurs", "Qu'est-ce qu'un `Exchanger<V>` ?",
+    "Un rendez-vous où deux threads échangent chacun une donnée",
+    ["Une file bornée entre un producteur et des consommateurs", "Un verrou que deux threads se passent à tour de rôle", "Une map thread-safe pour échanger des valeurs par clé"],
+    "Chaque thread appelle `exchange(sa_donnée)`, attend son partenaire et reçoit la donnée de l'autre. Usage classique : le double buffering."],
+  ["Synchroniseurs", "Dans un sémaphore écrit à la main, pourquoi attendre dans `while (permits == 0) wait();` ?",
+    "Un thread réveillé doit revérifier : le permis a pu être repris",
+    ["Avec un simple `if`, le code autour de `wait()` ne compile tout simplement pas", "La boucle consomme moins de CPU qu'un simple `if`", "`wait()` rend la main tout de suite sans boucle"],
+    "Un thread réveillé reprend le moniteur plus tard : entre-temps un autre a pu prendre le permis. Et les réveils intempestifs (*spurious wakeups*) existent."],
+  ["Synchroniseurs", "Pourquoi un seul `notify()` par `release()` suffit-il dans `MySemaphore` ?",
+    "Tous les threads en attente attendent la même chose : un permis",
+    ["`notify()` réveille en fait tous les threads en attente", "Il n'y a jamais plus d'un thread en attente sur le moniteur à un instant donné", "`notifyAll()` est interdit à l'intérieur d'un sémaphore"],
+    "Si tous les en-attente sont interchangeables, en réveiller un par permis suffit. Dès que des conditions différentes partagent un moniteur, il faut `notifyAll()`."],
+  ["Synchroniseurs", "Que se passe-t-il si l'on appelle `wait()` sans détenir le moniteur de l'objet ?",
+    "Une `IllegalMonitorStateException` est levée",
+    ["Le thread attend quand même normalement", "Le moniteur de l'objet est pris automatiquement par la JVM", "Le compilateur refuse le code source"],
+    "`wait()`, `notify()` et `notifyAll()` doivent être appelés dans un `synchronized` sur le même objet. C'est vérifié à l'exécution, pas à la compilation."],
+  ["Synchroniseurs", "Que fait `wait()` avec le moniteur qu'il détient ?",
+    "Il le relâche pendant l'attente, puis le reprend",
+    ["Il le garde pendant toute la durée de l'attente", "Il le relâche définitivement, sans le reprendre", "Il le transmet au thread qui fera `notify()`"],
+    "C'est la différence clé avec `Thread.sleep()`, qui garde tous les verrous détenus pendant la pause."],
+  // ---------- Deadlock ----------
+  ["Deadlock", "Laquelle de ces conditions N'EST PAS une des quatre conditions de Coffman ?",
+    "Priorité des threads",
+    ["Exclusion mutuelle", "Détention et attente", "Attente circulaire"],
+    "Les quatre conditions : exclusion mutuelle, détention et attente, pas de préemption, attente circulaire. Casser une seule suffit à empêcher le deadlock."],
+  ["Deadlock", "Dans la démo du virement bancaire, comment le deadlock apparaît-il ?",
+    "T1 verrouille A puis veut B ; T2 verrouille B puis veut A",
+    ["T1 et T2 verrouillent A puis B, exactement dans le même ordre", "T1 oublie de libérer A après une exception", "Le pool n'a qu'un seul thread pour exécuter les deux virements"],
+    "Chaque thread détient un verrou et attend celui de l'autre : attente circulaire, personne n'avance."],
+  ["Deadlock", "Comment la démo détecte-t-elle le deadlock depuis le programme ?",
+    "`ThreadMXBean.findDeadlockedThreads()`",
+    ["`Thread.isDeadlocked()`", "Un `catch (DeadlockException e)`", "`Runtime.getRuntime().deadlocks()`"],
+    "`ThreadMXBean` (package `java.lang.management`) liste les threads bloqués en cycle. En dehors du programme : `jstack` ou `jcmd Thread.print`."],
+  ["Deadlock", "Quelle condition de Coffman casse la technique de l'ordre global des verrous ?",
+    "L'attente circulaire",
+    ["L'exclusion mutuelle", "La non-préemption", "La détention et attente"],
+    "Si tous les threads prennent les verrous dans le même ordre, basé sur un identifiant stable (numéro de compte), aucun cycle n'est possible. L'ordre des paramètres de `transfer(from, to)` ne convient pas : il change selon l'appel."],
+  ["Deadlock", "Quelle condition de Coffman `tryLock(délai)` casse-t-il ?",
+    "La détention et attente",
+    ["L'exclusion mutuelle", "L'attente circulaire", "Aucune : il détecte seulement"],
+    "Au lieu d'attendre sans fin le second verrou, le thread renonce, relâche le premier et réessaie plus tard."],
+  ["Deadlock", "Pourquoi ajouter un délai aléatoire avant de réessayer après un `tryLock` raté ?",
+    "Pour éviter un livelock : deux threads qui échouent au même rythme",
+    ["Parce que `tryLock` refuse deux appels dans la même milliseconde", "Pour laisser au ramasse-miettes le temps de libérer le verrou", "Pour éviter une famine des threads de priorité plus basse"],
+    "Deux threads parfaitement synchronisés peuvent rater ensemble à chaque essai. L'aléa (*backoff*) désynchronise leurs tentatives."],
+  ["Deadlock", "Qu'est-ce qu'un livelock ?",
+    "Des threads actifs qui réagissent les uns aux autres sans progresser",
+    ["Des threads bloqués pour toujours, chacun sur le verrou de l'autre", "Un thread qui n'obtient jamais le processeur, car d'autres passent", "Un verrou qui ne peut plus être libéré après une exception"],
+    "Contrairement au deadlock, les threads ne sont pas bloqués : ils travaillent, mais pour rien."],
+  ["Deadlock", "Qu'est-ce que la famine (*starvation*) ?",
+    "Un thread qui n'obtient jamais la ressource, d'autres passant avant",
+    ["Un thread qui consomme toute la mémoire disponible du tas", "Deux threads bloqués l'un sur l'autre, sans jamais pouvoir avancer ni abandonner", "Un pool de threads qui n'a plus aucune tâche à exécuter"],
+    "Exemple : des rédacteurs qui n'écrivent jamais parce que des lecteurs arrivent sans arrêt. Un verrou équitable (*fair*) limite ce risque."],
+  // ---------- Structures de données ----------
+  ["Structures de données", "Sur quel principe reposent `AtomicInteger` et les autres classes atomiques ?",
+    "Le CAS : écrire seulement si la valeur n'a pas changé, sinon réessayer",
+    ["Un bloc `synchronized` caché dans chaque méthode de la classe", "Une copie de la valeur par thread, fusionnée à chaque lecture", "Un thread dédié qui exécute les modifications l'une après l'autre"],
+    "Le CAS (*compare-and-set*) est une instruction atomique du processeur. En cas de conflit, l'opération est simplement retentée : pas de blocage."],
+  ["Structures de données", "Pourquoi `LongAdder` est-il plus rapide qu'`AtomicLong` sous forte contention ?",
+    "Il répartit le compteur en cellules, ce qui réduit les échecs de CAS",
+    ["Il n'utilise aucune instruction atomique, seulement des `volatile`", "Il ignore une partie des incréments quand la contention est forte", "Il utilise un verrou équitable qui sert les threads à tour de rôle"],
+    "Avec `AtomicLong`, tous les threads se battent pour une seule case et réessaient beaucoup. `LongAdder` répartit le travail ; `sum()` fait le total à la lecture."],
+  ["Structures de données", "Quand `LongAdder` n'est-il PAS adapté ?",
+    "Pour générer des identifiants uniques",
+    ["Pour compter des requêtes HTTP", "Pour des métriques très disputées", "Pour un compteur partagé par 100 threads"],
+    "`LongAdder` n'offre ni `incrementAndGet()` ni `compareAndSet`, et `sum()` n'est pas un instantané atomique. Pour un générateur d'id : `AtomicLong`."],
+  ["Structures de données", "Qu'est-ce que le problème ABA avec un CAS sur une référence ?",
+    "La valeur passe de A à B puis revient à A : le CAS réussit à tort",
+    ["Deux threads lisent A et B en même temps, puis écrivent tous les deux", "Le CAS échoue toujours quand les objets comparés sont immuables", "Une référence vers A devient `null` pendant que B est construit"],
+    "Le CAS compare seulement la valeur actuelle. `AtomicStampedReference` ajoute un numéro de version pour détecter ces allers-retours."],
+  ["Structures de données", "Pourquoi utiliser des objets immuables avec `AtomicReference` ?",
+    "Pour remplacer tout l'état d'un coup, sans modification en place",
+    ["Parce qu'`AtomicReference` refuse tout objet qui a un setter", "Pour que le ramasse-miettes libère les anciens états plus vite", "Parce qu'un objet immuable rend le CAS inutile sur la référence"],
+    "On construit un nouvel objet à partir de l'ancien, puis `compareAndSet(ancien, nouveau)`. Si l'objet était mutable, d'autres threads pourraient le modifier en place."],
+  ["Structures de données", "Pourquoi `if (!map.containsKey(k)) map.put(k, v)` est-il dangereux même sur une `ConcurrentHashMap` ?",
+    "Un autre thread peut insérer la clé entre le test et le `put`",
+    ["`containsKey` verrouille la map entière jusqu'au `put`", "`put` lève une exception si la clé existe déjà, au lieu de remplacer la valeur", "`containsKey` renvoie toujours `false` en concurrence"],
+    "Chaque appel est thread-safe, mais pas leur enchaînement. Utiliser `putIfAbsent`, `computeIfAbsent` ou `merge`, qui sont atomiques."],
+  ["Structures de données", "Quelle instruction compte des occurrences de façon atomique dans une `ConcurrentHashMap<String, Integer>` ?",
+    "`map.merge(mot, 1, Integer::sum)`",
+    ["`map.put(mot, map.get(mot) + 1)`", "`map.compute(mot, null)`", "`map.replace(mot, map.get(mot) + 1)`"],
+    "`merge` lit, combine et écrit atomiquement pour la clé. `put(get() + 1)` perd des incréments, comme `compteur++`."],
+  ["Structures de données", "Pourquoi `ConcurrentHashMap` est-elle plus performante que `Collections.synchronizedMap` ?",
+    "Lectures sans verrou, écritures verrouillées par compartiment",
+    ["Elle ne fait aucune synchronisation sur les écritures", "Elle copie entièrement la map à chaque écriture", "Elle sérialise tous les appels, mais avec un verrou plus rapide"],
+    "`synchronizedMap` met un verrou global sur chaque appel. `ConcurrentHashMap` utilise du CAS et des verrous fins par compartiment (*bin*)."],
+  ["Structures de données", "Quand utiliser `CopyOnWriteArrayList` ?",
+    "Beaucoup de lectures, très peu d'écritures (ex. écouteurs)",
+    ["Beaucoup d'écritures, très peu de lectures (ex. journal)", "Comme file entre producteurs et consommateurs", "Pour une très grande liste modifiée en continu"],
+    "Chaque écriture copie tout le tableau : très coûteux en écriture, mais les itérations sont sans verrou et ne lèvent jamais `ConcurrentModificationException`."],
+  ["Structures de données", "Dans `MyAtomicPairInteger`, pourquoi la lecture peut-elle se faire sans verrou alors que les écritures sont `synchronized` ?",
+    "Le champ est `volatile`, et lire un `int` est atomique",
+    ["Les lectures ne sont jamais faites en même temps", "Un `int` est toujours immédiatement visible entre tous les threads", "`synchronized` protège aussi les autres méthodes"],
+    "La lecture d'un `int` est atomique ; `volatile` ajoute la visibilité. Les opérations lire-modifier-écrire restent sous `synchronized`."],
+  ["Structures de données", "Que renvoie `retrieve()` de `MyConcurrentQueue` (comme `poll()` de `ConcurrentLinkedQueue`) quand la file est vide ?",
+    "`null`, sans attendre",
+    ["Il attend qu'un élément arrive", "Il lève `NoSuchElementException`", "Il renvoie une chaîne vide"],
+    "C'est une file non bloquante. La version qui attend est la file bloquante (`MyBlockingFifo`, `BlockingQueue.take()`)."],
+  // ---------- Pools et futures ----------
+  ["Pools et futures", "Pourquoi utiliser un pool plutôt que `new Thread()` pour chaque tâche (threads de plateforme) ?",
+    "Un thread OS coûte cher ; le pool en réutilise un nombre borné",
+    ["`new Thread()` est déprécié depuis Java 21 pour les threads de plateforme", "Un pool supprime les race conditions des tâches", "Un pool exécute chaque tâche sur un cœur dédié, sans changement de contexte"],
+    "Le pool amortit la création, borne le nombre de threads (mémoire, changements de contexte) et met les tâches en file."],
+  ["Pools et futures", "Que se passe-t-il si l'on oublie `shutdown()` sur un `newFixedThreadPool` ?",
+    "La JVM ne s'arrête pas : les threads du pool restent vivants",
+    ["Les tâches soumises restent en file et ne s'exécutent jamais", "Le pool se ferme automatiquement après la dernière tâche terminée", "Une exception est levée à la fin de `main`"],
+    "Les threads du pool ne sont pas démons et attendent de nouvelles tâches. Depuis Java 19, `ExecutorService` est `AutoCloseable` : un try-with-resources appelle `close()`, qui arrête le pool et attend."],
+  ["Pools et futures", "Quelle différence entre `shutdown()` et `shutdownNow()` ?",
+    "`shutdown()` finit les tâches en file ; `shutdownNow()` interrompt",
+    ["`shutdown()` interrompt ; `shutdownNow()` finit les tâches en file", "Aucune : `shutdownNow()` est un alias de `shutdown()`", "`shutdown()` attend la fin ; `shutdownNow()` l'attend aussi"],
+    "`shutdown()` refuse les nouvelles tâches mais termine les autres, souvent suivi de `awaitTermination(délai)`. `shutdownNow()` interrompt les threads actifs et renvoie les tâches non lancées."],
+  ["Pools et futures", "Quelle est la différence entre `Runnable` et `Callable<V>` ?",
+    "`Callable` renvoie un résultat et peut lever une exception vérifiée",
+    ["`Runnable` s'exécute dans un pool, `Callable` dans un thread dédié", "`Callable` ne peut pas être soumis à un `ExecutorService`", "`Runnable` renvoie un résultat, `Callable` renvoie seulement `void`"],
+    "`Runnable.run()` est `void` sans `throws` ; `Callable.call()` renvoie `V` et déclare `throws Exception`."],
+  ["Pools et futures", "Que fait `future.get()` ?",
+    "Il attend que le résultat soit prêt, puis le renvoie",
+    ["Il renvoie `null` si le résultat n'est pas prêt", "Il démarre la tâche si elle n'a pas commencé", "Il annule la tâche et renvoie un résultat partiel"],
+    "`get()` est bloquant. `get(délai, unité)` évite d'attendre indéfiniment (`TimeoutException`)."],
+  ["Pools et futures", "Si la tâche d'un `Future` lève une exception, que fait `get()` ?",
+    "Il lève une `ExecutionException` qui enveloppe l'exception",
+    ["Il renvoie `null` et l'exception est journalisée", "Il relance directement l'exception d'origine, sans l'envelopper", "Rien : l'exception est perdue avec le thread du pool"],
+    "L'exception d'origine est dans `getCause()`."],
+  ["Pools et futures", "Quel est le risque d'un `newFixedThreadPool(n)` face à un afflux de tâches ?",
+    "Sa file est non bornée : les tâches peuvent épuiser la mémoire",
+    ["Il crée un thread supplémentaire pour chaque nouvelle tâche", "Il rejette toute tâche au-delà de la n-ième avec une exception", "Il supprime les tâches les plus anciennes de la file d'attente"],
+    "La file est une `LinkedBlockingQueue` non bornée. Pour contrôler ce cas, on construit un `ThreadPoolExecutor` avec une file bornée et une politique de rejet."],
+  ["Pools et futures", "Pour un traitement surtout CPU sur des threads de plateforme, quelle taille de pool est un bon point de départ ?",
+    "Environ le nombre de cœurs",
+    ["Environ mille threads", "Un seul thread, pour éviter la contention", "Le nombre de tâches"],
+    "Au-delà des cœurs (`Runtime.getRuntime().availableProcessors()`), les threads CPU se disputent le processeur. Pour de l'I/O, on augmente, ou on passe aux virtual threads."],
+  ["Pools et futures", "Sans executor explicite, où s'exécutent les tâches de `CompletableFuture.supplyAsync()` ?",
+    "Dans le `ForkJoinPool.commonPool()`",
+    ["Dans le thread qui appelle `supplyAsync()`", "Dans un nouveau thread OS à chaque appel", "Dans un nouveau virtual thread à chaque appel"],
+    "Le pool commun est partagé par toute la JVM et ses threads sont démons : sans `join()`, `main` peut finir avant la tâche. Pour de l'I/O bloquante, passer son propre executor."],
+  ["Pools et futures", "Quelle différence entre `join()` et `get()` sur un `CompletableFuture` ?",
+    "`join()` lève une exception non vérifiée, `get()` des vérifiées",
+    ["`join()` n'attend pas le résultat, `get()` l'attend", "`get()` annule la tâche en cas d'erreur, alors que `join()` la laisse continuer", "`join()` ne marche qu'après `runAsync()`, `get()` partout"],
+    "`join()` lève `CompletionException`, plus pratique dans des lambdas et des chaînes. Les deux attendent le résultat."],
+  ["Pools et futures", "Quelle différence entre `thenApply` et `thenCompose` ?",
+    "`thenCompose` aplatit une fonction qui renvoie un `CompletableFuture`",
+    ["`thenApply` est asynchrone, `thenCompose` est toujours synchrone", "`thenCompose` combine deux futurs indépendants lancés en parallèle", "`thenCompose` est un alias de `thenApply` gardé pour compatibilité"],
+    "C'est la différence entre `map` et `flatMap`. Pour combiner deux futurs indépendants : `thenCombine`."],
+  ["Pools et futures", "Comment fournir une valeur de secours si une étape d'une chaîne `CompletableFuture` échoue ?",
+    "`exceptionally(ex -> secours)`",
+    ["`thenAccept(ex -> secours)`", "`thenRun(() -> secours)`", "`thenApply(ex -> secours)`"],
+    "`exceptionally` intercepte l'exception d'une étape précédente. `handle` reçoit à la fois le résultat et l'exception."],
+  // ---------- Producteur / consommateur ----------
+  ["Producteur / consommateur", "Quel problème résout le schéma producteur / consommateur ?",
+    "Découpler des threads de vitesses différentes via un tampon partagé",
+    ["Empêcher tout deadlock entre threads qui partagent des verrous", "Remplacer les pools de threads par des files de messages", "Répartir un calcul CPU sur tous les cœurs disponibles"],
+    "Le tampon absorbe les écarts de vitesse : le producteur attend quand il est plein, le consommateur quand il est vide."],
+  ["Producteur / consommateur", "Dans le tampon écrit à la main, pourquoi tester la condition avec `while` et pas `if` avant `wait()` ?",
+    "L'état a pu changer avant le réveil ; il faut revérifier",
+    ["Avec `if`, le compilateur refuse l'appel à `wait()`", "La boucle `while` consomme moins de CPU que `if`", "Avec `if`, le moniteur n'est jamais relâché"],
+    "Après le réveil, le thread doit reprendre le moniteur ; un autre a pu vider ou remplir le tampon, et les réveils intempestifs existent. Avec `if`, on retirerait d'un tampon vide."],
+  ["Producteur / consommateur", "Pourquoi `notifyAll()` plutôt que `notify()` dans un tampon partagé par producteurs et consommateurs ?",
+    "`notify()` pourrait réveiller un thread du mauvais type",
+    ["`notifyAll()` est plus rapide que `notify()`", "`notify()` ne réveille aucun thread s'il y en a plus d'un en attente", "`notify()` relâche le verrou avant la fin du bloc"],
+    "Producteurs et consommateurs attendent sur le même moniteur. Un producteur qui réveille un autre producteur (tampon plein) n'aide personne : tout le monde peut finir par attendre."],
+  ["Producteur / consommateur", "Quelle méthode de `BlockingQueue` attend qu'une place se libère quand la file est pleine ?",
+    "`put()`",
+    ["`offer()`", "`add()`", "`poll()`"],
+    "`put()` bloque ; `offer()` renvoie `false` ; `add()` lève une exception. Côté retrait : `take()` bloque, `poll()` renvoie `null`."],
+  ["Producteur / consommateur", "Pourquoi préférer une file BORNÉE (`ArrayBlockingQueue(n)`) entre producteurs et consommateurs ?",
+    "Contre-pression : des producteurs trop rapides attendent",
+    ["Une file non bornée n'est pas thread-safe", "Les consommateurs vont plus vite si elle est bornée", "`take()` ne fonctionne que sur une file bornée"],
+    "Une file non bornée cache le problème jusqu'à l'`OutOfMemoryError`. Une file bornée ralentit naturellement les producteurs."],
+  ["Producteur / consommateur", "Avec 3 consommateurs, combien de poison pills faut-il déposer, et quand ?",
+    "Trois, après la fin de tous les producteurs",
+    ["Une seule, après la fin de tous les producteurs", "Une par producteur, dès qu'il démarre", "Trois, au début, avant les articles"],
+    "Chaque consommateur en consomme une et s'arrête. Les déposer avant la fin des producteurs arrêterait les consommateurs trop tôt."],
+  ["Producteur / consommateur", "Dans `MyBlockingFifo`, pourquoi faire `return` après avoir rétabli l'interruption dans le `catch` ?",
+    "Sinon le `wait()` suivant relèverait l'exception : boucle sans fin",
+    ["Pour libérer le verrou avant la fin du bloc `synchronized`", "Parce que `wait()` ne peut plus être appelé après une interruption", "Pour laisser le ramasse-miettes récupérer l'élément en cours"],
+    "Le drapeau d'interruption étant remis, un nouveau `wait()` lèverait aussitôt `InterruptedException`. On sort proprement."],
+  ["Producteur / consommateur", "Qu'est-ce qu'une `SynchronousQueue` ?",
+    "Une file sans capacité : chaque `put` attend un `take`",
+    ["Une file `synchronized`, de capacité illimitée", "Une file triée selon la priorité des éléments", "Une file qui ne délivre un élément qu'après un délai"],
+    "C'est une remise de main à main. Les autres à connaître : `ArrayBlockingQueue` (bornée), `LinkedBlockingQueue` (bornable), `PriorityBlockingQueue`, `DelayQueue`."],
+  // ---------- Lecteurs / rédacteurs ----------
+  ["Lecteurs / rédacteurs", "Que permet un `ReentrantReadWriteLock` ?",
+    "Plusieurs lecteurs ensemble, ou un rédacteur seul",
+    ["Un lecteur et un rédacteur en même temps", "Plusieurs rédacteurs ensemble, ou un lecteur seul", "Un seul thread à la fois, lecteur ou rédacteur"],
+    "Le verrou de lecture est partagé, le verrou d'écriture exclusif. Utile quand les lectures dominent largement."],
+  ["Lecteurs / rédacteurs", "Avec `ReentrantReadWriteLock`, peut-on passer d'un verrou de lecture à un verrou d'écriture (*upgrade*) ?",
+    "Non : le thread se bloque lui-même",
+    ["Oui, automatiquement", "Oui, avec la méthode `upgrade()`", "Oui, s'il est le seul lecteur actif"],
+    "L'upgrade provoque un blocage. Le *downgrade* (écriture vers lecture) est possible : prendre la lecture, puis relâcher l'écriture."],
+  ["Lecteurs / rédacteurs", "Quand un verrou lecture / écriture n'apporte-t-il rien par rapport à `synchronized` ?",
+    "Sections très courtes ou écritures fréquentes",
+    ["Lectures très nombreuses et assez longues", "Plus de deux threads en concurrence", "Jamais : il est toujours plus rapide que `synchronized`"],
+    "Le `ReadWriteLock` a un coût de gestion plus élevé. Il n'est rentable que si les lectures sont nombreuses et assez longues."],
+  ["Lecteurs / rédacteurs", "Quel est le principe de la lecture optimiste de `StampedLock` ?",
+    "Lire sans verrou, puis `validate(stamp)` ; relire sous verrou si besoin",
+    ["Prendre le verrou d'écriture, qui est plus rapide que celui de lecture", "Lire dans une copie privée de la donnée, fusionnée après l'écriture", "Ignorer les écritures concurrentes tant que la lecture n'est pas finie"],
+    "`tryOptimisticRead()` ne bloque personne. Si `validate` échoue (une écriture a eu lieu), on prend un vrai verrou de lecture et on relit."],
+  ["Lecteurs / rédacteurs", "Quel piège faut-il connaître avec `StampedLock` ?",
+    "Il n'est pas réentrant",
+    ["Il n'admet qu'un lecteur", "Il exige des virtual threads", "Il se libère tout seul"],
+    "Un thread qui reprend un `StampedLock` qu'il détient déjà se bloque lui-même. Il ne propose pas non plus de `Condition`."],
+  ["Lecteurs / rédacteurs", "Dans `MyReadWriteLock`, à quoi sert le compteur `waitingWriters` ?",
+    "À faire attendre les nouveaux lecteurs si un rédacteur attend",
+    ["À compter les écritures réussies depuis le démarrage", "À limiter le nombre de lecteurs autorisés à lire en même temps", "À détecter un deadlock entre deux rédacteurs"],
+    "C'est la priorité aux rédacteurs : sans lui, un flux continu de lecteurs pourrait empêcher indéfiniment un rédacteur d'écrire (famine)."],
+  ["Lecteurs / rédacteurs", "Dans `MyReadWriteLock`, pourquoi faut-il `notifyAll()` quand un rédacteur en attente est interrompu ?",
+    "Des lecteurs qui attendaient à cause de lui peuvent passer",
+    ["Pour relancer le rédacteur qui vient d'être interrompu", "Parce qu'une interruption libère tous les verrous détenus", "Ce n'est pas nécessaire : le `finally` suffit toujours"],
+    "Il décrémente `waitingWriters`. Sans ce réveil, les lecteurs bloqués par la priorité rédacteur attendraient alors qu'il n'y a plus de rédacteur."],
+  ["Lecteurs / rédacteurs", "Dans `MyNoteBook` (priorité aux lecteurs), quel risque existe pour les rédacteurs ?",
+    "La famine : ils peuvent ne jamais écrire",
+    ["Un deadlock entre deux lecteurs", "Des lectures d'écritures à moitié faites", "Une exception levée à chaque écriture"],
+    "Sans compteur de rédacteurs en attente, un nouveau lecteur entre toujours s'il y a déjà des lecteurs."],
+  ["Lecteurs / rédacteurs", "Dans un verrou lecture / écriture maison, pourquoi ne pas mettre `synchronized` sur toute la méthode `read()` ?",
+    "Les lectures seraient sérialisées, une seule à la fois",
+    ["`synchronized` interdit d'appeler `wait()` dans `read()`", "Les lectures n'ont jamais besoin d'aucune protection", "Cela lèverait une `IllegalMonitorStateException`"],
+    "Le moniteur protège seulement l'entrée et la sortie (compteurs) ; la lecture elle-même se fait hors du moniteur, en parallèle."],
+  // ---------- Virtual threads ----------
+  ["Virtual threads", "Qu'est-ce qu'un virtual thread ?",
+    "Un thread léger de la JVM, exécuté sur quelques threads OS porteurs",
+    ["Un thread OS ordinaire, mais avec une pile réduite à quelques Ko", "Un processus léger que la JVM lance hors de son propre espace", "Une coroutine qu'il faut suspendre à la main avec `yield`"],
+    "Modèle M:N : beaucoup de virtual threads sur peu de threads porteurs (*carriers*), un `ForkJoinPool` d'environ un thread par cœur. Leur pile vit dans le tas."],
+  ["Virtual threads", "Que se passe-t-il quand un virtual thread fait un `take()` sur une `BlockingQueue` vide ?",
+    "Il est détaché de son porteur, qui exécute un autre virtual thread",
+    ["Il bloque son thread OS porteur jusqu'à l'arrivée d'un élément", "Il lève une exception, car `take()` est interdit sur un virtual thread", "Il boucle activement sur son porteur jusqu'à l'arrivée d'un élément"],
+    "Sa pile est copiée dans le tas (*unmount*). À la fin de l'attente, il est remonté (*mount*) sur un porteur libre, pas forcément le même."],
+  ["Virtual threads", "Quel type de travail profite le plus des virtual threads ?",
+    "Beaucoup de tâches qui attendent des I/O",
+    ["Du calcul CPU intensif et parallèle", "Quelques tâches très longues", "Du code qui garde des verrous longtemps"],
+    "Ils augmentent le débit de tâches bloquantes, pas la vitesse d'exécution. Pour du CPU, il n'y a pas plus de porteurs que de cœurs."],
+  ["Virtual threads", "Les virtual threads réduisent-ils la latence d'une requête isolée ?",
+    "Non : ils augmentent le débit, pas la vitesse",
+    ["Oui : chaque requête s'exécute plus vite", "Oui, mais seulement à partir de Java 25 (LTS)", "Oui : ils évitent le ramasse-miettes"],
+    "Un virtual thread n'exécute pas le code plus vite. Il permet d'avoir énormément de requêtes en attente en même temps."],
+  ["Virtual threads", "Dans la démo, 10 000 consommateurs attendent sur `take()`. Combien de threads OS environ la JVM utilise-t-elle ?",
+    "Une vingtaine",
+    ["Environ 10 000", "5 000", "Un seul"],
+    "Les virtual threads en attente ne retiennent aucun thread OS. `ThreadMXBean.getThreadCount()` ne compte d'ailleurs pas les virtual threads."],
+  ["Virtual threads", "Avec des virtual threads, faut-il remplacer `put()` / `take()` par une boucle sur `offer()` / `poll()` ?",
+    "Non : ce serait une attente active qui occupe un porteur",
+    ["Oui : c'est obligatoire pour ne pas bloquer de thread OS", "Oui : sinon le virtual thread reste bloqué pour toujours", "Seulement au-delà de 1 000 virtual threads simultanés"],
+    "On garde le code bloquant : c'est la JVM qui le rend non bloquant pour le système."],
+  ["Virtual threads", "Depuis quelle version de Java les virtual threads sont-ils finaux (sans `--enable-preview`) ?",
+    "Java 21",
+    ["Java 17", "Java 19", "Java 25"],
+    "Preview en Java 19 et 20, finaux en Java 21 (JEP 444), qui est une version LTS."],
+  // ---------- API de création ----------
+  ["API de création", "Quelle instruction démarre immédiatement un virtual thread ?",
+    "`Thread.startVirtualThread(tache)`",
+    ["`new VirtualThread(tache).start()`", "`Thread.virtual(tache).run()`", "`Executors.newVirtualThread(tache)`"],
+    "Autres formes : `Thread.ofVirtual().start(tache)`, `Thread.ofVirtual().unstarted(tache)`, ou un executor."],
+  ["API de création", "Quel executor crée un nouveau virtual thread pour chaque tâche soumise ?",
+    "`Executors.newVirtualThreadPerTaskExecutor()`",
+    ["`Executors.newFixedVirtualThreadPool(Integer.MAX_VALUE)`", "`Executors.newCachedThreadPool()`", "`ForkJoinPool.commonPool()`"],
+    "Pas de pool : un virtual thread par tâche. Avec une fabrique nommée : `Executors.newThreadPerTaskExecutor(fabrique)`."],
+  ["API de création", "Comment numéroter automatiquement des virtual threads `producteur-1`, `producteur-2`… ?",
+    "`Thread.ofVirtual().name(\"producteur-\", 1).factory()`",
+    ["`Thread.ofVirtual().prefix(\"producteur-\").build()`", "`Thread.setVirtualName(\"producteur-\", 1)`", "`new VirtualThreadFactory(\"producteur-\")`"],
+    "Le nom d'un virtual thread est vide par défaut. `name(préfixe, début)` numérote les threads créés par la fabrique."],
+  // ---------- Structured Concurrency ----------
+  ["Structured Concurrency", "Quel est le principe de la concurrence structurée ?",
+    "Une sous-tâche ne survit pas au bloc qui l'a lancée",
+    ["Les sous-tâches s'exécutent l'une après l'autre", "Les sous-tâches partagent un pool sans lien entre elles", "Une sous-tâche peut survivre à son thread parent"],
+    "Le scope attend toutes ses sous-tâches et annule les autres en cas d'échec : pas de fuite de tâche, annulation propagée, hiérarchie visible dans les thread dumps."],
+  ["Structured Concurrency", "Quel problème des `Future` d'un `ExecutorService` la concurrence structurée résout-elle ?",
+    "Si une sous-tâche échoue, les autres continuent pour rien",
+    ["Un `Future` ne peut pas renvoyer de résultat typé", "Un `Future` ne fonctionne pas avec des virtual threads", "Un `Future.get()` bloque toujours un thread OS"],
+    "Avec deux `submit()`, rien ne lie les tâches, et l'interruption du parent n'est pas propagée : fuite de tâches, travail inutile, erreurs difficiles à suivre."],
+  ["Structured Concurrency", "Avec l'API de Java 25, quelle est la structure d'utilisation de `StructuredTaskScope` ?",
+    "`try (var scope = StructuredTaskScope.open())`, puis `fork()`, puis `join()`",
+    ["`var scope = new StructuredTaskScope()`, puis `submit()`, puis `get()`", "`StructuredTaskScope.run(tâches)`, sans try-with-resources", "`try (var scope = StructuredTaskScope.open())`, puis `start()`, puis `stop()`"],
+    "Le try-with-resources garantit qu'aucune sous-tâche ne tourne après le bloc. Avant Java 25 : `new StructuredTaskScope.ShutdownOnFailure()`."],
+  ["Structured Concurrency", "Faut-il `--enable-preview` pour utiliser `StructuredTaskScope` en Java 25 ?",
+    "Oui, l'API est encore en preview",
+    ["Non, elle est finale depuis Java 21", "Non, elle est finale depuis Java 25", "Non, elle a été retirée en Java 25"],
+    "Structured Concurrency est en preview depuis Java 21 (JEP 505 en Java 25) ; l'API a changé avec `open()` en Java 25."],
+  // ---------- ScopedValue vs ThreadLocal ----------
+  ["ScopedValue vs ThreadLocal", "Quel est le principal défaut d'un `ThreadLocal` utilisé dans un pool de threads ?",
+    "Sans `remove()`, la valeur fuit vers la tâche suivante",
+    ["Il ne fonctionne pas dans les threads d'un pool", "Il partage la même valeur entre tous les threads du pool, sans copie", "Il est effacé automatiquement à chaque tâche"],
+    "Les threads d'un pool vivent longtemps : la valeur d'une requête peut être lue par la suivante (fuite de données et de mémoire). D'où `remove()` dans un `finally`."],
+  ["ScopedValue vs ThreadLocal", "Quelle est la caractéristique d'une `ScopedValue` ?",
+    "Immuable, liée pour la durée d'un appel, effacée automatiquement",
+    ["Mutable par thread, avec `set()` et un `remove()` obligatoire", "Globale, partagée par tous les threads de la JVM à la fois", "Copiée dans chaque thread enfant au moment de sa création"],
+    "`ScopedValue.where(CLE, valeur).run(...)` : pas de `set()`, on peut seulement re-lier une valeur dans un sous-scope. Rien à nettoyer après `run()`."],
+  ["ScopedValue vs ThreadLocal", "Pourquoi `InheritableThreadLocal` pose-t-il problème avec des millions de virtual threads ?",
+    "Il copie les valeurs dans chaque thread enfant",
+    ["Il ne fonctionne pas avec les virtual threads", "Il provoque du pinning à chaque lecture", "Il bloque la création des threads enfants"],
+    "L'empreinte mémoire explose. `ScopedValue` est partagée sans copie avec les sous-tâches d'un `StructuredTaskScope`."],
+  ["ScopedValue vs ThreadLocal", "Dans quelle version `ScopedValue` est-elle devenue finale ?",
+    "Java 25",
+    ["Java 21", "Java 17", "Java 19"],
+    "Preview de Java 21 à 24, finale en Java 25 (JEP 506), qui est une LTS."],
+  // ---------- Anti-patterns ----------
+  ["Anti-patterns", "Pourquoi ne faut-il pas mettre des virtual threads dans un pool ?",
+    "Ils sont bon marché : on en crée un par tâche",
+    ["Les pools de threads refusent les virtual threads soumis", "Un virtual thread ne fait qu'une tâche", "Un pool de virtual threads se bloque dès la première attente"],
+    "Un virtual thread coûte quelques centaines d'octets. Le pool répondait au coût des threads OS, qui n'existe plus ici ; il ne ferait que limiter la concurrence."],
+  ["Anti-patterns", "Comment limiter à 10 les accès simultanés à une base de données avec des virtual threads ?",
+    "Un `Semaphore(10)` autour de l'accès",
+    ["Un pool fixe de 10 virtual threads", "Seulement 10 virtual threads créés", "Un `Thread.sleep()` entre les appels"],
+    "On limite la ressource, pas les threads. Le sémaphore fait attendre les virtual threads en trop, ce qui ne coûte presque rien."],
+  ["Anti-patterns", "Qu'est-ce que le pinning d'un virtual thread ?",
+    "Il reste collé à son porteur pendant une attente",
+    ["Il est associé à un cœur précis du processeur", "Il ne peut plus du tout être interrompu", "Sa priorité est fixée par le système"],
+    "En Java 21, attendre dans un `synchronized` (ou sur `Object.wait()`) épingle le virtual thread et bloque le thread OS porteur. Corrigé en Java 24 (JEP 491)."],
+  ["Anti-patterns", "En Java 21, quelle file bloquante préférer pour des virtual threads ?",
+    "Une file à base de `ReentrantLock`, comme `ArrayBlockingQueue`",
+    ["Une file maison en `synchronized` + `wait()`", "Une boucle active sur `ConcurrentLinkedQueue.poll()` avec `Thread.onSpinWait()`", "Un `Vector` partagé et parcouru en boucle"],
+    "`ArrayBlockingQueue` et `LinkedBlockingQueue` utilisent `ReentrantLock` et ne provoquent pas de pinning, contrairement à une file comme `MyBlockingFifo`."],
+  // ---------- Monitoring ----------
+  ["Monitoring", "Quel événement JFR signale un virtual thread bloqué en restant épinglé ?",
+    "`jdk.VirtualThreadPinned`",
+    ["`jdk.ThreadBlocked`", "`jdk.CarrierOverload`", "`jdk.VirtualThreadEnd`"],
+    "Activé par défaut, il signale un blocage épinglé de plus de 20 ms. C'est le premier suspect quand le débit s'effondre."],
+  ["Monitoring", "Quelle commande produit un thread dump qui montre bien les virtual threads, groupés par conteneur ?",
+    "`jcmd <pid> Thread.dump_to_file -format=json dump.json`",
+    ["`jstack -virtual -format=json <pid> > dump.json`", "`jps -v -format=json <pid>`", "`java -XX:+PrintVirtualThreads -XX:DumpFile=dump.json <pid>`"],
+    "`jstack` montre mal les virtual threads. Le dump JSON de `jcmd` les regroupe par executor ou `StructuredTaskScope`."]
+];
+
+// ---------------------------------------------------------------------------
+const KEY = "qcm-complet-v2";
+const app = document.getElementById("app");
+const bar = document.getElementById("bar");
+const topStat = document.getElementById("topStat");
+const LETTERS = ["A", "B", "C", "D"];
+
+let state = load();
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.total === QUESTIONS.length && s.qorder) return s;
+  } catch (e) {}
+  return null;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function newAttempt() {
+  // Pour chaque question : ordre des 4 réponses (0 = bonne réponse), tiré au hasard
+  state = {
+    total: QUESTIONS.length,
+    qorder: shuffle(QUESTIONS.map((_, i) => i)),   // ordre de passage des questions
+    orders: QUESTIONS.map(() => shuffle([0, 1, 2, 3])),
+    answers: [],          // index de réponse choisi (0 = bonne)
+    idx: 0,
+    start: Date.now(),
+    end: null
+  };
+  save();
+}
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function fmt(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function optText(q, k) { return k === 0 ? q[2] : q[3][k - 1]; }
+function duration(ms) {
+  const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return (h ? h + " h " : "") + m + " min " + String(s).padStart(2, "0") + " s";
+}
+function goodCount() { return state.answers.filter(a => a === 0).length; }
+
+function setProgress() {
+  if (!state) { bar.style.width = "0"; topStat.textContent = QUESTIONS.length + " questions"; return; }
+  const done = state.answers.length;
+  bar.style.width = (done / state.total * 100) + "%";
+  topStat.textContent = state.end
+    ? "Terminé"
+    : `${goodCount()} / ${done} juste${done > 1 ? "s" : ""}`;
+}
+
+// ---------- Écran d'accueil ----------
+function renderHome() {
+  setProgress();
+  const resume = state && !state.end && state.answers.length > 0;
+  app.innerHTML = `
+    <div class="card">
+      <div class="meta"><span class="pill">${QUESTIONS.length} questions</span><span class="pill">4 choix</span><span class="pill">réponses expliquées</span></div>
+      <h1>Concurrence Java : multithreading et virtual threads</h1>
+      <p class="lead">Un QCM couvrant tous les chapitres du projet : threads, race conditions, synchroniseurs, deadlock,
+      structures thread-safe, pools et futures, producteur / consommateur, lecteurs / rédacteurs, puis virtual threads,
+      Structured Concurrency, <code>ScopedValue</code>, anti-patterns et monitoring.</p>
+      <p class="lead">Choisis une réponse, puis <b>Vérifier</b> : la correction et l'explication s'affichent avant de passer à la suite.
+      Un bilan complet t'attend à la fin. La progression est sauvegardée dans ce navigateur.</p>
+      <div class="actions">
+        ${resume ? `<button class="btn" id="restart">Recommencer</button>
+                    <button class="btn primary" id="go">Reprendre (question ${state.answers.length + 1})</button>`
+                 : `<button class="btn primary" id="go">Commencer</button>`}
+      </div>
+    </div>`;
+  document.getElementById("go").onclick = () => {
+    if (!resume) newAttempt();
+    renderQuestion();
+  };
+  const r = document.getElementById("restart");
+  if (r) r.onclick = () => { newAttempt(); renderQuestion(); };
+}
+
+// ---------- Question ----------
+let selected = null, checked = false;
+
+function renderQuestion() {
+  selected = null; checked = false;
+  const i = state.answers.length;
+  if (i >= state.total) { state.end = state.end || Date.now(); save(); return renderSummary(); }
+  setProgress();
+  const q = QUESTIONS[state.qorder[i]], order = state.orders[state.qorder[i]];
+  app.innerHTML = `
+    <div class="card">
+      <div class="meta">
+        <span class="pill num">Question ${i + 1} / ${state.total}</span>
+        <span class="pill">${esc(q[0])}</span>
+      </div>
+      <h2 class="q">${fmt(q[1])}</h2>
+      <div class="options">
+        ${order.map((k, n) => `
+          <button class="opt" data-k="${k}">
+            <span class="key">${LETTERS[n]}</span><span>${fmt(optText(q, k))}</span>
+          </button>`).join("")}
+      </div>
+      <div class="feedback" id="fb"></div>
+      <div class="actions">
+        <button class="btn" id="quit">Accueil</button>
+        <button class="btn primary" id="main" disabled>Vérifier</button>
+      </div>
+      <div class="hint">Clavier : 1–4 ou A–D pour choisir, Entrée pour valider</div>
+    </div>`;
+  app.querySelectorAll(".opt").forEach(b => b.onclick = () => choose(+b.dataset.k));
+  document.getElementById("main").onclick = act;
+  document.getElementById("quit").onclick = renderHome;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function choose(k) {
+  if (checked) return;
+  selected = k;
+  app.querySelectorAll(".opt").forEach(b => b.classList.toggle("sel", +b.dataset.k === k));
+  document.getElementById("main").disabled = false;
+}
+
+function act() {
+  if (selected === null) return;
+  if (!checked) return check();
+  renderQuestion();
+}
+
+function check() {
+  checked = true;
+  const i = state.answers.length, q = QUESTIONS[state.qorder[i]];
+  const ok = selected === 0;
+  app.querySelectorAll(".opt").forEach(b => {
+    const k = +b.dataset.k;
+    b.disabled = true;
+    b.classList.remove("sel");
+    if (k === 0) b.classList.add("good");
+    else if (k === selected) b.classList.add("bad");
+  });
+  const fb = document.getElementById("fb");
+  fb.className = "feedback show " + (ok ? "ok" : "ko");
+  fb.innerHTML = `<div class="verdict">${ok ? "✔ Bonne réponse" : "✘ Mauvaise réponse"}</div>
+    ${ok ? "" : `<div style="margin-bottom:6px">Bonne réponse : <b>${fmt(q[2])}</b></div>`}
+    <div>${fmt(q[4])}</div>`;
+  state.answers.push(selected);
+  if (state.answers.length === state.total) state.end = Date.now();
+  save();
+  setProgress();
+  const main = document.getElementById("main");
+  main.textContent = state.answers.length === state.total ? "Voir le bilan" : "Question suivante";
+  main.focus({ preventScroll: true });
+  fb.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ---------- Bilan ----------
+function color(p) { return p >= 80 ? "var(--ok)" : p >= 50 ? "#f59e0b" : "var(--ko)"; }
+
+function renderSummary(filter = "ko") {
+  setProgress();
+  const good = goodCount(), total = state.total, pct = Math.round(good / total * 100);
+  const chapters = [];  // dans l'ordre du cours, quel que soit l'ordre de passage
+  QUESTIONS.forEach(q => chapters.some(x => x.name === q[0]) || chapters.push({ name: q[0], ok: 0, n: 0 }));
+  state.qorder.forEach((qi, i) => {
+    const q = QUESTIONS[qi];
+    let c = chapters.find(x => x.name === q[0]);
+    if (!c) chapters.push(c = { name: q[0], ok: 0, n: 0 });
+    c.n++; if (state.answers[i] === 0) c.ok++;
+  });
+  const mention = pct >= 90 ? "Excellent, prêt pour l'entretien."
+    : pct >= 75 ? "Très bon niveau, quelques points à revoir."
+    : pct >= 50 ? "Bases acquises, revois les chapitres en rouge."
+    : "À retravailler : relis les fiches puis recommence.";
+  const items = state.qorder.map((qi, i) => ({ q: QUESTIONS[qi], i, a: state.answers[i] }))
+    .filter(x => filter === "all" || (filter === "ko" ? x.a !== 0 : x.a === 0));
+
+  app.innerHTML = `
+    <div class="card">
+      <div class="meta"><span class="pill num">Bilan</span><span class="pill">${new Date(state.end).toLocaleString("fr-FR")}</span></div>
+      <div class="score-ring" style="background: conic-gradient(${color(pct)} ${pct * 3.6}deg, var(--bg2) 0)">
+        <div><span><b>${pct} %</b><small>${good} / ${total}</small></span></div>
+      </div>
+      <p class="lead" style="text-align:center">${mention}</p>
+      <div class="kpis">
+        <div class="kpi"><b style="color:var(--ok)">${good}</b><span>bonnes</span></div>
+        <div class="kpi"><b style="color:var(--ko)">${total - good}</b><span>erreurs</span></div>
+        <div class="kpi"><b>${duration(state.end - state.start)}</b><span>durée</span></div>
+      </div>
+
+      <h3>Par chapitre</h3>
+      <div class="bars">
+        ${chapters.map(c => { const p = Math.round(c.ok / c.n * 100); return `
+          <div class="bar">
+            <div><div class="lbl"><span>${esc(c.name)}</span><span>${c.ok} / ${c.n}</span></div>
+            <div class="track"><div style="width:${p}%;background:${color(p)}"></div></div></div>
+            <div class="pct" style="color:${color(p)}">${p} %</div>
+          </div>`; }).join("")}
+      </div>
+
+      <h3>Revoir les questions</h3>
+      <div class="tabs">
+        <button class="btn ${filter === "ko" ? "on" : ""}" data-f="ko">Erreurs (${total - good})</button>
+        <button class="btn ${filter === "ok" ? "on" : ""}" data-f="ok">Réussies (${good})</button>
+        <button class="btn ${filter === "all" ? "on" : ""}" data-f="all">Toutes</button>
+      </div>
+      <div class="review">
+        ${items.length ? items.map(({ q, i, a }) => `
+          <details class="rv" ${filter === "ko" ? "open" : ""}>
+            <summary>${a === 0 ? "✔" : "✘"} ${i + 1}. ${fmt(q[1])}</summary>
+            ${a !== 0 ? `<div class="ans ko">Ta réponse : ${fmt(optText(q, a))}</div>` : ""}
+            <div class="ans ok">Bonne réponse : ${fmt(q[2])}</div>
+            <div class="exp">${fmt(q[4])}</div>
+          </details>`).join("") : `<div class="empty">Rien à afficher ici.</div>`}
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="again">Nouvelle tentative</button>
+      </div>
+    </div>`;
+  app.querySelectorAll(".tabs .btn").forEach(b => b.onclick = () => renderSummary(b.dataset.f));
+  document.getElementById("again").onclick = () => { newAttempt(); renderQuestion(); };
+}
+
+// ---------- Clavier ----------
+document.addEventListener("keydown", e => {
+  if (!state || !document.getElementById("main")) return;
+  const k = e.key.toUpperCase();
+  let n = "1234".indexOf(k);
+  if (n < 0) n = LETTERS.indexOf(k);
+  if (n >= 0 && !checked) {
+    const btn = app.querySelectorAll(".opt")[n];
+    if (btn) choose(+btn.dataset.k);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    act();
+  }
+});
+
+// ---------- Démarrage ----------
+if (state && state.end) renderSummary(); else renderHome();
+</script>
+</body>
+</html>
