@@ -1,0 +1,52 @@
+package fr.vt.simulation.virtualthread.producteurconsommateur;
+
+import fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.VirtualThreadProducerConsumerDemo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.concurrent.BlockingQueue;
+
+/**
+ * But : producteur exécuté dans un virtual thread ; il dépose des articles dans la file partagée.
+ * <p>
+ * Entrée : la file, le numéro du premier article et le nombre d'articles à produire.
+ * <p>
+ * Sortie : une ligne par article déposé, avec le thread porteur avant et après {@code put()}.
+ */
+class Producer implements Runnable {
+
+    private static final Logger log = LoggerFactory.getLogger(fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.Producer.class);
+
+    private final BlockingQueue<Integer> file;
+    private final int premierArticle;
+    private final int nbArticles;
+
+    Producer(BlockingQueue<Integer> file, int premierArticle, int nbArticles) {
+        this.file = file;
+        this.premierArticle = premierArticle;
+        this.nbArticles = nbArticles;
+    }
+
+    @Override
+    public void run() {
+        try {
+            for (int i = 0; i < nbArticles; i++) {
+                int article = premierArticle + i;
+                String porteurAvant = fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.VirtualThreadProducerConsumerDemo.porteur();
+
+                // Code BLOQUANT, écrit comme avec des threads classiques. Si la file est pleine, put() attend.
+                // Mais seul le virtual thread attend : la JVM le détache (« unmount ») de son porteur,
+                // sauvegarde sa pile dans le tas, et le porteur exécute un autre virtual thread.
+                // Quand une place se libère, le virtual thread est remonté (« mount ») sur un porteur libre,
+                // pas forcément le même : d'où un porteur « après » parfois différent.
+                file.put(article);
+
+                log.info("dépose {} | porteur avant put : {} | après : {}",
+                        article, porteurAvant, VirtualThreadProducerConsumerDemo.porteur());
+            }
+        } catch (InterruptedException e) {
+            // Annulation : on remet le drapeau d'interruption et on s'arrête proprement.
+            Thread.currentThread().interrupt();
+        }
+    }
+}

@@ -1,0 +1,60 @@
+package fr.vt.simulation.virtualthread.producteurconsommateur;
+
+import fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.VirtualThreadProducerConsumerDemo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * But : consommateur exécuté dans un virtual thread ; il retire et traite les articles jusqu'à la poison pill.
+ * <p>
+ * Entrée : la file partagée et le compteur global des articles consommés.
+ * <p>
+ * Sortie : une ligne par article traité, avec le thread porteur avant et après {@code take()}.
+ */
+class Consumer implements Runnable {
+
+    private static final Logger log = LoggerFactory.getLogger(fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.Consumer.class);
+
+    /** Traitement plus lent que la production : la file se remplit et les producteurs doivent attendre. */
+    private static final Duration DUREE_TRAITEMENT = Duration.ofMillis(100);
+
+    private final BlockingQueue<Integer> file;
+    private final AtomicInteger consommes;
+
+    Consumer(BlockingQueue<Integer> file, AtomicInteger consommes) {
+        this.file = file;
+        this.consommes = consommes;
+    }
+
+    @Override
+    public void run() {
+        try {
+            while (true) {
+                String porteurAvant = fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.VirtualThreadProducerConsumerDemo.porteur();
+
+                // Si la file est vide, take() attend. Comme pour put(), le virtual thread se détache de son
+                // porteur pendant l'attente : attendre ne coûte aucun thread OS.
+                int article = file.take();
+
+                if (article == fr.vt.simulation.virtualthread.producteurconsommateursanscomment.producteurconsommateur.VirtualThreadProducerConsumerDemo.POISON_PILL) {
+                    log.info("{} reçoit la poison pill : il s'arrête", Thread.currentThread().getName());
+                    return;
+                }
+
+                // Simule un traitement lent (appel réseau, base de données…). sleep() détache aussi
+                // le virtual thread : pendant ces 100 ms, son porteur sert à d'autres virtual threads.
+                Thread.sleep(DUREE_TRAITEMENT);
+                consommes.incrementAndGet();
+
+                log.info("traite {} | porteur avant take : {} | après take + traitement : {}",
+                        article, porteurAvant, VirtualThreadProducerConsumerDemo.porteur());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

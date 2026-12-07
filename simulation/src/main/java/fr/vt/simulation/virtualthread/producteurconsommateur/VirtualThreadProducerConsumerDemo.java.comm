@@ -1,0 +1,173 @@
+package fr.vt.simulation.virtualthread.producteurconsommateur;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.management.ManagementFactory;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * But : réaliser le schéma producteur / consommateur avec des virtual threads, et montrer qu'il devient
+ * « non bloquant » pour le système. On écrit du code bloquant classique ({@code put()} / {@code take()}
+ * d'une {@link BlockingQueue}). Quand un virtual thread attend, il se détache de son thread porteur
+ * (un vrai thread OS), qui part aussitôt exécuter un autre virtual thread.
+ * <p>
+ * Entrée : aucune. Partie 1 : 2 producteurs × 5 articles, 2 consommateurs, une file bornée à 3 places.
+ * Partie 2 : 10 000 consommateurs en attente en même temps.
+ * <p>
+ * Sortie : le parcours des articles, le thread porteur avant et après chaque attente, puis le nombre
+ * de threads OS pendant que 10 000 consommateurs attendent.
+ * <p>
+ * Exemple de sortie (l'ordre et les numéros de porteurs varient d'une exécution à l'autre) :
+ * <pre>
+ * === Partie 1 : 2 producteurs, 2 consommateurs, file de 3 places ===
+ * dépose 200 | porteur avant put : ForkJoinPool-1-worker-1 | après : ForkJoinPool-1-worker-1
+ * dépose 100 | porteur avant put : ForkJoinPool-1-worker-2 | après : ForkJoinPool-1-worker-2
+ * dépose 204 | porteur avant put : ForkJoinPool-1-worker-1 | après : ForkJoinPool-1-worker-3
+ * traite 202 | porteur avant take : ForkJoinPool-1-worker-6 | après take + traitement : ForkJoinPool-1-worker-7
+ * ...
+ * consommateur-2 reçoit la poison pill : il s'arrête
+ * consommateur-1 reçoit la poison pill : il s'arrête
+ * Articles consommés : 10 (attendu : 10)
+ * === Partie 2 : 10000 consommateurs en attente sur take() ===
+ * 10000 consommateurs bloqués sur take() | threads OS vivants dans la JVM : 27
+ * Articles consommés : 10000 (attendu : 10000) en 1283 ms
+ * </pre>
+ * À observer :
+ * <ul>
+ *   <li>Partie 1 : la file n'a que 3 places, donc les producteurs (rapides) attendent dans {@code put()}.
+ *       Après une attente, le porteur « après » est souvent <b>différent</b> du porteur « avant » :
+ *       le virtual thread a été détaché puis remonté sur un autre thread OS.</li>
+ *   <li>Le premier producteur dépose 4 articles d'affilée : la file a 3 places, mais un consommateur
+ *       en a déjà retiré un entre-temps.</li>
+ *   <li>Partie 2 : 10 000 consommateurs attendent en même temps, mais la JVM n'a qu'une vingtaine de
+ *       threads OS. Avec des threads classiques, il en faudrait 10 000 (environ 1 Mo de pile chacun).</li>
+ * </ul>
+ * Lancer (depuis {@code simulation/}) :
+ * <pre>
+ * mvn -q compile exec:java -Dexec.mainClass=fr.vt.simulation.virtualthread.producteurconsommateur.VirtualThreadProducerConsumerDemo
+ * </pre>
+ */
+public class VirtualThreadProducerConsumerDemo {
+
+    private static final Logger log = LoggerFactory.getLogger(VirtualThreadProducerConsumerDemo.class);
+
+    /** Valeur spéciale envoyée à chaque consommateur pour lui dire de s'arrêter. */
+    static final int POISON_PILL = -1;
+
+    private static final int CAPACITY_FILE = 3;
+    private static final int NB_PRODUCERS = 2;
+    private static final int NB_CONSUMERS = 2;
+
+    private static final int ARTICLES_PAR_PRODUCER = 5;
+
+
+    private static final int NB_CONSUMERS_MASSIFS = 10_000;
+
+    public static void main(String[] args) throws InterruptedException {
+        petiteChaine();
+        ///milliersDeConsommateurs();
+    }
+
+    /** Partie 1 : le schéma classique, mais chaque producteur et chaque consommateur est un virtual thread. */
+    private static void petiteChaine() throws InterruptedException {
+        log.info("=== Partie 1 : {} producteurs, {} consommateurs, file de {} places ===",  NB_PRODUCERS, NB_CONSUMERS, CAPACITY_FILE);
+
+        // File BORNÉE : quand elle est pleine, put() attend ; quand elle est vide, take() attend.
+        // C'est la contre-pression : un producteur trop rapide est freiné automatiquement.
+        // Choix important en Java 21 : ArrayBlockingQueue utilise un ReentrantLock, pas synchronized.
+        // Un virtual thread qui attend sur un ReentrantLock se détache de son porteur. Avec
+        // synchronized + wait() (comme MyBlockingFifo), il resterait collé (« épinglé », pinning)
+        // à son thread OS jusqu'à Java 24 (JEP 491) : on perdrait l'intérêt des virtual threads.
+        BlockingQueue<Integer> file = new ArrayBlockingQueue<>(CAPACITY_FILE);
+        AtomicInteger consommes = new AtomicInteger();
+
+        // Fabriques de virtual threads nommés : les logs affichent « producteur-1 », « consommateur-2 »…
+        // au lieu d'un nom vide (un virtual thread n'a pas de nom par défaut).
+        ThreadFactory fabriqueProducteurs = Thread.ofVirtual().name("producteur-", 1).factory();
+        ThreadFactory fabriqueConsommateurs = Thread.ofVirtual().name("consommateur-", 1).factory();
+
+        // newThreadPerTaskExecutor : un NOUVEAU virtual thread par tâche, jamais de pool.
+        // Un virtual thread coûte quelques centaines d'octets : on n'a pas besoin de le réutiliser.
+        try (ExecutorService consommateurs = Executors.newThreadPerTaskExecutor(fabriqueConsommateurs)) {
+            for (int c = 0; c < NB_CONSUMERS; c++) {
+                consommateurs.submit(new Consumer(file, consommes));
+            }
+
+            try (ExecutorService producteurs = Executors.newThreadPerTaskExecutor(fabriqueProducteurs)) {
+                for (int p = 1; p <= NB_PRODUCERS; p++) {
+                    producteurs.submit(new Producer(file, p * 100, ARTICLES_PAR_PRODUCER));
+                }
+            } // close() attend la fin de TOUS les producteurs : plus aucun article n'arrivera.
+
+            // Une poison pill PAR consommateur : chacun en retire une seule, puis s'arrête.
+            // put() et non offer() : si la file est pleine, on attend une place au lieu de perdre la pill.
+            for (int c = 0; c < NB_CONSUMERS; c++) {
+                file.put(POISON_PILL);
+            }
+        } // close() attend la fin de tous les consommateurs.
+
+        log.info("Articles consommés : {} (attendu : {})",
+                consommes.get(), NB_PRODUCERS * ARTICLES_PAR_PRODUCER);
+    }
+
+    /**
+     * Partie 2 : ce que les threads classiques ne savent pas faire. 10 000 consommateurs attendent en même
+     * temps sur {@code take()}, et pourtant très peu de threads OS existent.
+     */
+    private static void milliersDeConsommateurs() throws InterruptedException {
+        log.info("=== Partie 2 : {} consommateurs en attente sur take() ===", NB_CONSUMERS_MASSIFS);
+
+        BlockingQueue<Integer> file = new LinkedBlockingQueue<>();   // non bornée : put() n'attend jamais
+        AtomicInteger consommes = new AtomicInteger();
+        Instant debut = Instant.now();
+
+        try (ExecutorService consommateurs = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int c = 0; c < NB_CONSUMERS_MASSIFS; c++) {
+                consommateurs.submit(() -> {
+                    try {
+                        file.take();                 // la file est vide : chaque consommateur se met en attente
+                        consommes.incrementAndGet();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            }
+
+            // On laisse aux 10 000 consommateurs le temps d'arriver dans take() et de s'y bloquer.
+            Thread.sleep(Duration.ofSeconds(1));
+
+            // getThreadCount() ne compte QUE les threads OS (les virtual threads ne sont pas inclus).
+            // Résultat : une vingtaine (main, porteurs ForkJoinPool, GC, JIT…), pas 10 000.
+            log.info("{} consommateurs bloqués sur take() | threads OS vivants dans la JVM : {}",
+                    NB_CONSUMERS_MASSIFS, ManagementFactory.getThreadMXBean().getThreadCount());
+
+            // Le producteur (ici main) dépose un article par consommateur : chacun est réveillé une fois.
+            for (int i = 0; i < NB_CONSUMERS_MASSIFS; i++) {
+                file.put(i);
+            }
+        } // close() attend que les 10 000 consommateurs aient fini.
+
+        log.info("Articles consommés : {} (attendu : {}) en {} ms", consommes.get(), NB_CONSUMERS_MASSIFS,
+                Duration.between(debut, Instant.now()).toMillis());
+    }
+
+    /**
+     * Renvoie le thread OS (porteur) sur lequel tourne le virtual thread courant. Le {@code toString()}
+     * d'un virtual thread ressemble à {@code VirtualThread[#31,producteur-1]/runnable@ForkJoinPool-1-worker-2} :
+     * la partie après {@code @} est son porteur à cet instant.
+     */
+    static String porteur() {
+        String description = Thread.currentThread().toString();
+        int arobase = description.lastIndexOf('@');
+        return arobase < 0 ? "aucun (thread classique)" : description.substring(arobase + 1);
+    }
+}
