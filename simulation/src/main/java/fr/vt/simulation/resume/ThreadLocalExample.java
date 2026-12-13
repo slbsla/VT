@@ -27,6 +27,9 @@ public class ThreadLocalExample {
             System.out.println("Thread 2: " + threadLocal.get());
             threadLocal.set(200);
             System.out.println("Thread 2: " + threadLocal.get());
+            threadLocal.remove();
+            System.out.println("Thread 2: " + threadLocal.get());
+
         });
 
         t1.start();
