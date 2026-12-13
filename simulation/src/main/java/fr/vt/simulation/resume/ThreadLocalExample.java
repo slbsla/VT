@@ -15,6 +15,8 @@ public class ThreadLocalExample {
      * - Éviter de passer un paramètre partout dans les méthodes.
      * - Conserver un contexte propre à un thread.
      *
+     *
+     * Thread local mutable
      */
      static void main(String[] args) {
 
